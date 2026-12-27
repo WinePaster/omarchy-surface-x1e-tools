@@ -275,7 +275,7 @@
   "help.face.uninstall": "移除辨識核心和所有登記的臉",
   "help.face.value": "用於 lock",
   "help.face.numbers": "用於 enroll 和 test：印出每張畫面的數據",
-  "face.lock.untried": "還沒測過：紙本照片或別人的臉能不能開啟。密碼隨時都能用。",
+  "face.lock.untried": "還沒測過：別人的臉能不能開啟。紙本照片簡單試過一次，沒有通過。密碼隨時都能用。",
   "face.card.missing": "紅外線鏡頭可以認得你的臉。需要先取得程式和模型（64 MB）。",
   "face.card.install": "安裝臉部辨識",
   "face.card.enrolled": "你的臉",

@@ -156,8 +156,8 @@ use 0.363). `--numbers` prints what is measured.
 ### The lock screen
 
 `surface-tools face lock on` lets the face open Omarchy's lock screen, `off` stops that, as does the Settings page of the card; it is
-off at first. **It is experimental: nobody
-has tried yet whether a photograph on paper or another person opens it.** The password always works, and is the only
+off at first. **It is experimental: a photograph
+on paper did not pass in one short try, and nobody has tried yet whether another person opens it.** The password always works, and is the only
 way for `sudo` and the disk.
 
 Omarchy's lock screen is not changed. It has a second way in, meant for fingerprints: `/etc/pam.d/omarchy-lock-fingerprint`,

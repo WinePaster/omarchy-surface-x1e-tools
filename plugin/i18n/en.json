@@ -275,7 +275,7 @@
   "help.face.uninstall": "remove the engine and every saved face",
   "help.face.value": "for lock",
   "help.face.numbers": "for enroll and test: print what is measured in each picture",
-  "face.lock.untried": "Not tried yet: whether a photograph on paper, or another person, can open it. The password always works.",
+  "face.lock.untried": "Not tried yet: whether another person can open it. A photograph on paper did not pass in one short try. The password always works.",
   "face.card.missing": "The infrared camera can know your face. This gets the program and its models (64 MB).",
   "face.card.install": "Install face recognition",
   "face.card.enrolled": "Your face",

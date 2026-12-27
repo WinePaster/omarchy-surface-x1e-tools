@@ -8,8 +8,8 @@ that follows the light, dictation that stays on the machine, and one card in the
 ![The card: its first page, power, and dictation](docs/pictures/card.en.webp)
 
 > [!WARNING]
-> **Face unlock is experimental.** Nobody has tried yet whether a photograph on paper or another person opens the
-> lock screen. It is off until you turn it on, and the password always works. Leave it off where that matters.
+> **Face unlock is experimental.** A photograph on paper did not pass in one short try, and nobody has tried yet
+> whether another person opens the lock screen. It is off until you turn it on, and the password always works. Leave it off where that matters.
 
 ## What it does
 
