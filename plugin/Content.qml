@@ -1,0 +1,328 @@
+import QtQuick
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+
+// Everything inside the card. It reads the machine only while it is active.
+Item {
+  id: root
+  implicitHeight: column.implicitHeight
+
+  property bool active: false
+  property string tab: "tablet"
+  property var info: null
+  property string problem: ""
+  readonly property var tablet: info && info.tablet ? info.tablet : ({})
+  readonly property var pairing: info && info.pairing ? info.pairing : ({ pens: [], keyboards: [] })
+  readonly property var power: info && info.power ? info.power : ({ profiles: [] })
+  readonly property var checks: info && info.doctor ? info.doctor : []
+
+
+  signal terminal(string args)
+
+  function refresh() { if (!reader.running) reader.running = true }
+
+  // Every argument is a word from this file or from the CLI's own fixed lists.
+  function act(args) {
+    if (actor.running) return
+    root.problem = ""
+    actor.command = ["surface-tools"].concat(args)
+    actor.running = true
+  }
+  function reading(value, unit, decimals) {
+    return value === null || value === undefined ? "–" : Commons.I18n.formatNumber(value, decimals || 0) + unit
+  }
+
+  onActiveChanged: if (active) refresh()
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  Process {
+    id: reader
+    command: ["surface-tools", "status", "--json"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try { root.info = JSON.parse(text) } catch (error) { root.problem = strings.t("error.status") }
+      }
+    }
+  }
+
+  Process {
+    id: actor
+    stderr: StdioCollector { id: actorErrors; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) root.problem = actorErrors.text.trim().slice(0, 300) || strings.t("error.action")
+      settle.restart()
+    }
+  }
+
+  // The daemon turns the screen a moment after it is told to.
+  Timer { id: settle; interval: 700; onTriggered: root.refresh() }
+  Timer { interval: 3000; repeat: true; running: root.active; onTriggered: root.refresh() }
+
+  Column {
+    id: column
+    width: parent.width
+    spacing: Style.space(12)
+
+    Row {
+      id: tabs
+      width: parent.width
+      spacing: Style.space(6)
+      Repeater {
+        model: [
+          { id: "tablet", icon: "󰓶" },
+          { id: "pairing", icon: "󰏫" },
+          { id: "power", icon: "󰁹" },
+          { id: "doctor", icon: "󰓙" }
+        ]
+        delegate: TouchButton {
+          required property var modelData
+          width: (tabs.width - tabs.spacing * 3) / 4
+          iconText: modelData.icon
+          text: strings.t("tab." + modelData.id)
+          selected: root.tab === modelData.id
+          onClicked: root.tab = modelData.id
+        }
+      }
+    }
+
+    // Tablet
+    Column {
+      visible: root.tab === "tablet"
+      width: parent.width
+      spacing: Style.space(10)
+
+      InfoRow {
+        label: strings.t("tablet.now")
+        value: root.info ? strings.t(root.tablet.active ? "tablet.isTablet" : "tablet.isLaptop") : "–"
+      }
+      PanelSectionHeader { text: strings.t("tablet.mode"); foreground: Commons.Color.popups.text }
+      Row {
+        id: modes
+        width: parent.width
+        spacing: Style.space(6)
+        Repeater {
+          model: ["auto", "on", "off"]
+          delegate: TouchButton {
+            required property string modelData
+            width: (modes.width - modes.spacing * 2) / 3
+            text: strings.t("tablet.mode." + modelData)
+            selected: root.tablet.mode === modelData
+            onClicked: root.act(["tablet", modelData])
+          }
+        }
+      }
+      PanelSectionHeader { text: strings.t("keyboard.title"); foreground: Commons.Color.popups.text }
+      TouchButton {
+        width: parent.width
+        iconText: "󰌌"
+        text: strings.t("keyboard.toggle")
+        onClicked: root.act(["keyboard", "toggle"])
+      }
+      PanelSectionHeader { text: strings.t("tablet.rotation"); foreground: Commons.Color.popups.text }
+      Row {
+        id: turns
+        width: parent.width
+        spacing: Style.space(6)
+        TouchButton {
+          width: (turns.width - turns.spacing * 2) / 3
+          iconText: "󰑥"
+          text: strings.t("tablet.left")
+          onClicked: root.act(["rotate", "ccw"])
+        }
+        TouchButton {
+          width: (turns.width - turns.spacing * 2) / 3
+          iconText: root.tablet.locked ? "󰑸" : "󰑵"
+          text: strings.t(root.tablet.locked ? "tablet.locked" : "tablet.lock")
+          selected: root.tablet.locked === true
+          onClicked: root.act(["rotate", root.tablet.locked ? "auto" : "lock"])
+        }
+        TouchButton {
+          width: (turns.width - turns.spacing * 2) / 3
+          iconText: "󰑧"
+          text: strings.t("tablet.right")
+          onClicked: root.act(["rotate", "cw"])
+        }
+      }
+      PlainText {
+        visible: root.info !== null && !root.tablet.accelerometer
+        width: parent.width
+        wrapMode: Text.WordWrap
+        opacity: 0.7
+        font.pixelSize: Style.font.caption
+        text: strings.t("tablet.noSensor")
+      }
+    }
+
+    // Pen and keyboard
+    Column {
+      visible: root.tab === "pairing"
+      width: parent.width
+      spacing: Style.space(10)
+
+      PanelSectionHeader { text: strings.t("pairing.pen"); foreground: Commons.Color.popups.text }
+      PlainText {
+        visible: root.pairing.pens.length === 0
+        text: strings.t("pairing.noPen")
+        opacity: 0.7
+      }
+      Repeater {
+        model: root.pairing.pens
+        delegate: InfoRow {
+          required property var modelData
+          label: modelData.name
+          value: strings.t(modelData.connected ? "pairing.connected" : "pairing.paired")
+            + (modelData.battery === null ? "" : "  " + root.reading(modelData.battery, "%"))
+        }
+      }
+      Row {
+        id: penButtons
+        width: parent.width
+        spacing: Style.space(6)
+        TouchButton {
+          width: (penButtons.width - penButtons.spacing) / 2
+          text: strings.t("pairing.pairPen")
+          onClicked: root.terminal("pair pen")
+        }
+        TouchButton {
+          width: (penButtons.width - penButtons.spacing) / 2
+          visible: root.pairing.pens.length > 0
+          text: strings.t("pairing.forgetPen")
+          onClicked: root.terminal("pair forget-pen")
+        }
+      }
+      PanelSectionHeader { text: strings.t("pairing.keyboard"); foreground: Commons.Color.popups.text }
+      PlainText {
+        visible: root.pairing.keyboards.length === 0
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: strings.t("pairing.noKeyboard")
+        opacity: 0.7
+      }
+      Repeater {
+        model: root.pairing.keyboards
+        delegate: InfoRow {
+          required property var modelData
+          label: modelData.name
+          value: strings.t(modelData.connected ? "pairing.connected" : "pairing.paired")
+            + (modelData.battery === null ? "" : "  " + root.reading(modelData.battery, "%"))
+        }
+      }
+      TouchButton {
+        width: parent.width
+        text: strings.t("pairing.pairKeyboard")
+        onClicked: root.terminal("pair keyboard")
+      }
+    }
+
+    // Power
+    Column {
+      visible: root.tab === "power"
+      width: parent.width
+      spacing: Style.space(10)
+
+      InfoRow {
+        label: strings.t("power.battery")
+        value: root.reading(root.power.percent, "%") + "  " + root.reading(root.power.watts, " W", 1)
+      }
+      InfoRow { label: strings.t("power.health"); value: root.reading(root.power.health, "%") }
+      InfoRow { label: strings.t("power.cycles"); value: root.reading(root.power.cycles, "") }
+      InfoRow { label: strings.t("power.batteryTemp"); value: root.reading(root.power.battery_temp, " °C", 1) }
+      InfoRow { label: strings.t("power.hottest"); value: root.reading(root.power.hottest, " °C", 1) }
+      InfoRow {
+        label: strings.t("power.fan")
+        value: root.power.fan === 0 ? strings.t("power.fanOff") : root.reading(root.power.fan, " RPM")
+      }
+      PanelSectionHeader { text: strings.t("power.profile"); foreground: Commons.Color.popups.text }
+      Row {
+        id: profiles
+        width: parent.width
+        spacing: Style.space(6)
+        Repeater {
+          model: root.power.profiles
+          delegate: TouchButton {
+            required property string modelData
+            width: (profiles.width - profiles.spacing * (root.power.profiles.length - 1)) / root.power.profiles.length
+            text: strings.t("power.profile." + modelData)
+            selected: root.power.profile === modelData
+            onClicked: root.act(["power", "profile", modelData])
+          }
+        }
+      }
+      PanelSectionHeader {
+        visible: limits.visible
+        text: strings.t("power.limit")
+        foreground: Commons.Color.popups.text
+      }
+      Row {
+        id: limits
+        visible: root.power.limit !== undefined && root.power.limit !== "unsupported"
+        width: parent.width
+        spacing: Style.space(6)
+        Repeater {
+          model: ["on", "off", "once"]
+          delegate: TouchButton {
+            required property string modelData
+            width: (limits.width - limits.spacing * 2) / 3
+            text: modelData === "on" ? root.reading(root.power.limit_end, "%") : strings.t("power.limit." + modelData)
+            selected: root.power.limit === modelData
+            onClicked: root.act(["power", "limit", modelData])
+          }
+        }
+      }
+    }
+
+    // Diagnostics
+    Column {
+      visible: root.tab === "doctor"
+      width: parent.width
+      spacing: Style.space(8)
+
+      Repeater {
+        model: root.checks
+        delegate: Item {
+          id: check
+          required property var modelData
+          width: parent.width
+          implicitHeight: Math.max(mark.implicitHeight, repair.visible ? repair.implicitHeight : 0)
+
+          PlainText {
+            id: mark
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: check.modelData.level === "ok" ? "󰗠" : check.modelData.level === "warn" ? "󰀦" : "󰅙"
+            color: check.modelData.level === "ok" ? Commons.Color.popups.text : Commons.Color.urgent
+            font.pixelSize: Style.font.icon
+          }
+          PlainText {
+            anchors.left: mark.right
+            anchors.leftMargin: Style.space(10)
+            anchors.right: repair.visible ? repair.left : parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: strings.t("check." + check.modelData.id)
+          }
+          TouchButton {
+            id: repair
+            visible: check.modelData.fix !== null
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: strings.t("doctor.fix")
+            onClicked: root.act(["fix", "apply", check.modelData.fix])
+          }
+        }
+      }
+    }
+
+    PlainText {
+      visible: root.problem !== ""
+      width: parent.width
+      wrapMode: Text.WordWrap
+      maximumLineCount: 4
+      color: Commons.Color.urgent
+      text: root.problem
+    }
+  }
+}

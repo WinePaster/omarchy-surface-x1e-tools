@@ -1,0 +1,12 @@
+[Unit]
+Description=Surface Tools: turn the screen while the machine is a tablet
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/surface-tools daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

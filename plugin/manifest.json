@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "m4ore.surface-tools",
+  "name": "Surface Tools",
+  "version": "0.2.0",
+  "author": "m4ore",
+  "description": "Tablet mode, pen, power and diagnostics for the Surface Pro 11",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "service": "Service.qml"
+  },
+  "barWidget": {
+    "displayName": "Surface Tools",
+    "description": "Tablet mode, pen, power and diagnostics for the Surface Pro 11",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

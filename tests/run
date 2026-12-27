@@ -1,0 +1,16 @@
+#!/bin/bash
+# Runs every test class at the same time. Usage: tests/run
+cd "$(dirname "$0")" || exit 1
+logs=$(mktemp -d); trap 'rm -rf "$logs"' EXIT
+declare -A jobs
+for test in test_surface_tools test_daemon.Daemon.{test_lock_reload_and_return_to_laptop,test_follows_a_sensor_that_restarts,test_idle_costs_nothing,test_ends_with_hyprland} \
+  test_keyboard.{Keys,Terminal,Chewing}; do
+  python3 -m unittest "$test" > "$logs/$test" 2>&1 &
+  jobs[$!]=$test
+done
+failed=0
+for pid in "${!jobs[@]}"; do
+  if wait "$pid"; then echo "ok    ${jobs[$pid]}  $(grep -oE '^Ran .*' "$logs/${jobs[$pid]}")"
+  else failed=1; echo "FAIL  ${jobs[$pid]}"; cat "$logs/${jobs[$pid]}"; fi
+done
+exit $failed
