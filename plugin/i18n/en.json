@@ -1,9 +1,7 @@
 {
   "title": "Surface Tools",
   "tab.tablet": "Tablet",
-  "tab.pairing": "Pen",
   "tab.power": "Power",
-  "tab.doctor": "Check",
   "tablet.now": "Used as",
   "tablet.isTablet": "Tablet",
   "tablet.isLaptop": "Laptop",
@@ -16,7 +14,7 @@
   "tablet.right": "Right",
   "tablet.lock": "Lock",
   "tablet.locked": "Locked",
-  "tablet.noSensor": "The accelerometer is off, so the screen can't turn by itself. Turn it on under Check.",
+  "tablet.noSensor": "The accelerometer is off, so the screen can't turn by itself. Turn it on under Settings.",
   "pairing.pen": "Pen",
   "pairing.keyboard": "Keyboard",
   "pairing.contacts": "On the tablet",
@@ -278,7 +276,6 @@
   "help.face.value": "for lock",
   "help.face.numbers": "for enroll and test: print what is measured in each picture",
   "face.lock.untried": "Not tried yet: whether a photograph on paper, or another person, can open it. The password always works.",
-  "tab.face": "Face",
   "face.card.missing": "The infrared camera can know your face. This gets the program and its models (64 MB).",
   "face.card.install": "Install face recognition",
   "face.card.enrolled": "Your face",
@@ -302,5 +299,11 @@
   "help.brightness.forget": "forget what was learned",
   "help.power.refresh": "slow the screen down to 60 Hz on battery",
   "help.power.refresh.on": "60 Hz on battery, and the former rate on power",
-  "help.power.refresh.off": "leave the refresh rate alone"
+  "help.power.refresh.off": "leave the refresh rate alone",
+  "tab.settings": "Settings",
+  "face.card.title": "Face unlock",
+  "doctor.title": "Diagnosis",
+  "doctor.fine": "All is well",
+  "doctor.more": "Show everything",
+  "doctor.less": "Show less"
 }

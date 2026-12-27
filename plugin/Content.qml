@@ -21,7 +21,8 @@ Item {
   readonly property var display: info && info.screen ? info.screen : ({})
   readonly property var face: info && info.face ? info.face : ({})
   readonly property var checks: info && info.doctor ? info.doctor : []
-
+  readonly property var troubles: checks.filter(check => check.level !== "ok")
+  property bool detailed: false
 
   signal terminal(string args)
   // The card has to go first, so that the text lands in the window behind it.
@@ -40,7 +41,10 @@ Item {
     return value === null || value === undefined ? "–" : Commons.I18n.formatNumber(value, decimals || 0) + unit
   }
 
-  onActiveChanged: if (active) refresh()
+  onActiveChanged: {
+    if (active) refresh()
+    else detailed = false
+  }
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -84,15 +88,13 @@ Item {
       Repeater {
         model: [
           { id: "tablet", icon: "󰓶" },
-          { id: "pairing", icon: "󰏫" },
           { id: "power", icon: "󰁹" },
           { id: "dictation", icon: "󰍬" },
-          { id: "face", icon: "󰱻" },
-          { id: "doctor", icon: "󰓙" }
+          { id: "settings", icon: root.troubles.length > 0 ? "󰀦" : "󰒓" }
         ]
         delegate: TouchButton {
           required property var modelData
-          width: (tabs.width - tabs.spacing * 5) / 6
+          width: (tabs.width - tabs.spacing * 3) / 4
           iconText: modelData.icon
           text: strings.t("tab." + modelData.id)
           selected: root.tab === modelData.id
@@ -169,73 +171,6 @@ Item {
       }
     }
 
-    // Pen and keyboard
-    Column {
-      visible: root.tab === "pairing"
-      width: parent.width
-      spacing: Style.space(10)
-
-      PanelSectionHeader { text: strings.t("pairing.pen"); foreground: Commons.Color.popups.text }
-      PlainText {
-        visible: root.pairing.pens.length === 0
-        width: parent.width
-        wrapMode: Text.WordWrap
-        text: strings.t("pairing.noPen")
-        opacity: 0.7
-      }
-      Repeater {
-        model: root.pairing.pens
-        delegate: InfoRow {
-          required property var modelData
-          label: modelData.name
-          value: strings.t(modelData.connected ? "pairing.connected" : "pairing.paired")
-            + (modelData.battery === null ? "" : "  " + root.reading(modelData.battery, "%"))
-        }
-      }
-      Row {
-        id: penButtons
-        width: parent.width
-        spacing: Style.space(6)
-        TouchButton {
-          width: (penButtons.width - penButtons.spacing) / 2
-          text: strings.t("pairing.pairPen")
-          onClicked: root.terminal("pair pen")
-        }
-        TouchButton {
-          width: (penButtons.width - penButtons.spacing) / 2
-          visible: root.pairing.pens.length > 0
-          text: strings.t("pairing.forgetPen")
-          onClicked: root.terminal("pair forget-pen")
-        }
-      }
-      PanelSectionHeader { text: strings.t("pairing.keyboard"); foreground: Commons.Color.popups.text }
-      InfoRow {
-        label: strings.t("pairing.contacts")
-        value: root.info ? strings.t(root.pairing.attached ? "pairing.attached" : "pairing.detached") : "–"
-      }
-      PlainText {
-        visible: root.pairing.keyboards.length === 0
-        width: parent.width
-        wrapMode: Text.WordWrap
-        text: strings.t("pairing.noKeyboard")
-        opacity: 0.7
-      }
-      Repeater {
-        model: root.pairing.keyboards
-        delegate: InfoRow {
-          required property var modelData
-          label: modelData.name
-          value: strings.t(modelData.connected ? "pairing.connected" : "pairing.paired")
-            + (modelData.battery === null ? "" : "  " + root.reading(modelData.battery, "%"))
-        }
-      }
-      TouchButton {
-        width: parent.width
-        text: strings.t("pairing.pairKeyboard")
-        onClicked: root.terminal("pair keyboard")
-      }
-    }
-
     // Power
     Column {
       visible: root.tab === "power"
@@ -245,14 +180,6 @@ Item {
       InfoRow {
         label: strings.t("power.battery")
         value: root.reading(root.power.percent, "%") + "  " + root.reading(root.power.watts, " W", 1)
-      }
-      InfoRow { label: strings.t("power.health"); value: root.reading(root.power.health, "%") }
-      InfoRow { label: strings.t("power.cycles"); value: root.reading(root.power.cycles, "") }
-      InfoRow { label: strings.t("power.batteryTemp"); value: root.reading(root.power.battery_temp, " °C", 1) }
-      InfoRow { label: strings.t("power.hottest"); value: root.reading(root.power.hottest, " °C", 1) }
-      InfoRow {
-        label: strings.t("power.fan")
-        value: root.power.fan === 0 ? strings.t("power.fanOff") : root.reading(root.power.fan, " RPM")
       }
       PanelSectionHeader { text: strings.t("power.profile"); foreground: Commons.Color.popups.text }
       Row {
@@ -426,10 +353,11 @@ Item {
 
     // Face
     Column {
-      visible: root.tab === "face"
+      visible: root.tab === "settings"
       width: parent.width
       spacing: Style.space(10)
 
+      PanelSectionHeader { text: strings.t("face.card.title"); foreground: Commons.Color.popups.text }
       PlainText {
         visible: root.face.installed === false
         width: parent.width
@@ -500,14 +428,82 @@ Item {
       }
     }
 
-    // Diagnostics
+    // Pen and keyboard
     Column {
-      visible: root.tab === "doctor"
+      visible: root.tab === "settings"
       width: parent.width
-      spacing: Style.space(8)
+      spacing: Style.space(10)
 
+      PanelSectionHeader { text: strings.t("pairing.pen"); foreground: Commons.Color.popups.text }
+      PlainText {
+        visible: root.pairing.pens.length === 0
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: strings.t("pairing.noPen")
+        opacity: 0.7
+      }
       Repeater {
-        model: root.checks
+        model: root.pairing.pens
+        delegate: InfoRow {
+          required property var modelData
+          label: modelData.name
+          value: strings.t(modelData.connected ? "pairing.connected" : "pairing.paired")
+            + (modelData.battery === null ? "" : "  " + root.reading(modelData.battery, "%"))
+        }
+      }
+      Row {
+        id: penButtons
+        width: parent.width
+        spacing: Style.space(6)
+        TouchButton {
+          width: (penButtons.width - penButtons.spacing) / 2
+          text: strings.t("pairing.pairPen")
+          onClicked: root.terminal("pair pen")
+        }
+        TouchButton {
+          width: (penButtons.width - penButtons.spacing) / 2
+          visible: root.pairing.pens.length > 0
+          text: strings.t("pairing.forgetPen")
+          onClicked: root.terminal("pair forget-pen")
+        }
+      }
+      PanelSectionHeader { text: strings.t("pairing.keyboard"); foreground: Commons.Color.popups.text }
+      InfoRow {
+        label: strings.t("pairing.contacts")
+        value: root.info ? strings.t(root.pairing.attached ? "pairing.attached" : "pairing.detached") : "–"
+      }
+      PlainText {
+        visible: root.pairing.keyboards.length === 0
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: strings.t("pairing.noKeyboard")
+        opacity: 0.7
+      }
+      Repeater {
+        model: root.pairing.keyboards
+        delegate: InfoRow {
+          required property var modelData
+          label: modelData.name
+          value: strings.t(modelData.connected ? "pairing.connected" : "pairing.paired")
+            + (modelData.battery === null ? "" : "  " + root.reading(modelData.battery, "%"))
+        }
+      }
+      TouchButton {
+        width: parent.width
+        text: strings.t("pairing.pairKeyboard")
+        onClicked: root.terminal("pair keyboard")
+      }
+    }
+
+    // Diagnostics: only what is wrong, until asked for all
+    Column {
+      visible: root.tab === "settings"
+      width: parent.width
+      spacing: Style.space(10)
+
+      PanelSectionHeader { text: strings.t("doctor.title"); foreground: Commons.Color.popups.text }
+      Repeater {
+        model: root.detailed ? root.checks : root.troubles
         delegate: Item {
           id: check
           required property var modelData
@@ -538,6 +534,21 @@ Item {
             onClicked: root.act(["fix", "apply", check.modelData.fix])
           }
         }
+      }
+      InfoRow { visible: root.detailed; label: strings.t("power.health"); value: root.reading(root.power.health, "%") }
+      InfoRow { visible: root.detailed; label: strings.t("power.cycles"); value: root.reading(root.power.cycles, "") }
+      InfoRow { visible: root.detailed; label: strings.t("power.batteryTemp"); value: root.reading(root.power.battery_temp, " °C", 1) }
+      InfoRow { visible: root.detailed; label: strings.t("power.hottest"); value: root.reading(root.power.hottest, " °C", 1) }
+      InfoRow {
+        visible: root.detailed
+        label: strings.t("power.fan")
+        value: root.power.fan === 0 ? strings.t("power.fanOff") : root.reading(root.power.fan, " RPM")
+      }
+      TouchButton {
+        width: parent.width
+        iconText: root.info === null || root.detailed || root.troubles.length > 0 ? "" : "󰗠"
+        text: root.info === null ? "–" : strings.t(root.detailed ? "doctor.less" : root.troubles.length > 0 ? "doctor.more" : "doctor.fine")
+        onClicked: root.detailed = !root.detailed
       }
     }
 
