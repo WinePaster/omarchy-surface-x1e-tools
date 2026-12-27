@@ -1,11 +1,21 @@
 #!/bin/bash
 # Gets what dictation needs into ~/.local/share/surface-tools: transcribe.cpp (MIT), built here for
-# this processor, Qwen3-ASR 1.7B (Apache-2.0, 1.5 GB) and Silero VAD (MIT, 1 MB). Needs no root.
+# this processor, Qwen3-ASR 1.7B (Apache-2.0, 1.5 GB) and Silero VAD (MIT, 1 MB). Asks for the
+# password only when a program for that is missing.
 # Files that are already there and right are kept. SOURCE=DIR builds from an existing checkout.
 set -euo pipefail
 commit=fcdf11c
 share=${XDG_DATA_HOME:-$HOME/.local/share}/surface-tools
 hub=https://huggingface.co/handy-computer
+
+missing=()
+for need in cmake:cmake c++:gcc make:make git:git curl:curl opencc:opencc; do
+  command -v "${need%:*}" >/dev/null || missing+=("${need#*:}")
+done
+if (( ${#missing[@]} )); then
+  echo "Installing ${missing[*]}"
+  omarchy-pkg-add "${missing[@]}"
+fi
 
 fetch() { # URL FILE SHA256
   local file=$share/models/$2
@@ -29,7 +39,7 @@ if [[ $(cat "$share/engine/commit" 2>/dev/null) != "$commit" ]]; then
   trap 'rm -rf "$work"' EXIT
   source=${SOURCE:-$work/source}
   if [[ -z ${SOURCE:-} ]]; then
-    git clone --quiet --depth 1 --branch v0.6.0 https://github.com/handy-computer/transcribe.cpp "$source"
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch v0.6.0 https://github.com/handy-computer/transcribe.cpp "$source"
   fi
   [[ $(git -C "$source" rev-parse --short=7 HEAD) == "$commit" ]] || { echo "unexpected transcribe.cpp version" >&2; exit 1; }
   echo "Building transcribe.cpp"

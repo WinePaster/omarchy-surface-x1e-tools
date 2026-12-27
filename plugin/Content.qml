@@ -310,6 +310,14 @@ Item {
         opacity: 0.7
       }
       TouchButton {
+        visible: root.dictation.installed === false
+        width: parent.width
+        iconText: "󰇚"
+        text: strings.t("dictation.install")
+        onClicked: root.terminal("dictation install")
+      }
+      TouchButton {
+        visible: root.dictation.installed !== false || root.dictation.backend === "superwhisper"
         width: parent.width
         iconText: root.dictation.state === "recording" ? "󰓛" : "󰍬"
         text: strings.t(root.dictation.state === "recording" ? "dictation.stop" : "dictation.start")

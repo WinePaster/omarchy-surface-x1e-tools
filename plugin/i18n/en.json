@@ -70,7 +70,8 @@
   "dictation.none": "Nothing yet",
   "dictation.window": "Dictation settings",
   "dictation.engine": "Dictation program",
-  "dictation.missing": "The speech model is not installed. Run scripts/install-dictation.sh.",
+  "dictation.missing": "The speech model is not installed. With it, speech is written down on this machine and never uploaded.",
+  "dictation.install": "Install the speech model (1.5 GB)",
   "dictation.listening": "Listening…",
   "dictation.nothing": "No speech heard",
   "dictation.failed": "Dictation failed",
@@ -132,5 +133,10 @@
   "history.term": "New term",
   "history.add": "Add",
   "history.saved": "Saved",
-  "history.wordBad": "That can not be used"
+  "history.wordBad": "That can not be used",
+  "history.model": "Speech model",
+  "history.modelReady": "installed",
+  "history.modelMissing": "not installed",
+  "history.modelHint": "It runs on this machine; no sound is uploaded.",
+  "history.modelGet": "Install it from the Dictation tab of the card."
 }

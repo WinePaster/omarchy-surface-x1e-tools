@@ -11,6 +11,7 @@ I18N = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 MARKS = {"ok": "\033[32m✓\033[0m", "warn": "\033[33m!\033[0m", "fail": "\033[31m✗\033[0m"}
 
 DICTATION = {
+    "install": "get the speech model (1.5 GB), then like on",
     "on": "our own service for Omarchy's dictation keys",
     "superwhisper": "Superwhisper for those keys, its text in Traditional Chinese",
     "off": "Superwhisper alone",
@@ -136,6 +137,8 @@ def cmd_dictation(profile, args):
     action = args.action
     if action == "serve":
         listen.main(catalog())
+    elif action == "install":
+        dictation.install()
     elif action == "on":
         dictation.use_own()
     elif action == "superwhisper":

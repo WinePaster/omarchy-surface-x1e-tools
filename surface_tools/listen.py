@@ -42,6 +42,7 @@ PASTED_S = 0.3              # from the paste keys until the window has the text,
 SHARE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "surface-tools")
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "surface-tools")
 MODELS = (f"{SHARE}/models/Qwen3-ASR-1.7B-Q5_K_M.gguf", f"{SHARE}/models/silero-vad-v6.2-F32.gguf")
+MODEL = "Qwen3-ASR 1.7B"
 LIBRARY = f"{SHARE}/engine/libtranscribe.so"
 SOCKET = f"{RUNTIME}/dictation.sock"
 RECORDING = f"{RUNTIME}/recording"  # There while recording, for the Escape key in hypr/shortcuts.lua.
@@ -49,6 +50,11 @@ RECORDING = f"{RUNTIME}/recording"  # There while recording, for the Escape key 
 
 def installed():
     return all(os.path.exists(path) for path in (*MODELS, LIBRARY))
+
+
+def model():
+    """What the settings tell about it. A download gets its name only when it is whole."""
+    return {"name": MODEL, "installed": installed(), "bytes": sum(os.path.getsize(path) for path in MODELS if os.path.exists(path))}
 
 
 # The text

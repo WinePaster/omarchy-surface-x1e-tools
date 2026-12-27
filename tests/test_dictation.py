@@ -359,6 +359,27 @@ class Dictating(unittest.TestCase):
             self.service.answer("transcribe /nonexistent.wav")
 
 
+class Installing(unittest.TestCase):
+    def test_it_is_put_to_use_only_when_whole(self):
+        for code in (0, 1):
+            with mock.patch.object(dictation.subprocess, "call", return_value=code) as call, mock.patch.object(dictation, "use_own") as use:
+                if code:
+                    self.assertRaises(text.DictationError, dictation.install)
+                else:
+                    dictation.install()
+                self.assertTrue(os.access(call.call_args.args[0][0], os.X_OK))
+                self.assertEqual(use.called, code == 0)
+
+    def test_what_the_settings_tell(self):
+        with tempfile.TemporaryDirectory() as directory:
+            files = [pathlib.Path(directory, name) for name in ("model", "vad", "library")]
+            with mock.patch.object(listen, "MODELS", tuple(map(str, files[:2]))), mock.patch.object(listen, "LIBRARY", str(files[2])):
+                self.assertEqual((listen.model()["installed"], listen.model()["bytes"]), (False, 0))
+                for file in files:
+                    file.write_bytes(b"12345")
+                self.assertEqual((listen.model()["installed"], listen.model()["bytes"]), (True, 10))
+
+
 class Text(unittest.TestCase):
     def test_text(self):
         for heard, want in (

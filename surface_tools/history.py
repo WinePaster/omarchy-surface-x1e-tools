@@ -270,6 +270,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         store.change_settings(wanted)
         return {"deletes": 0}
 
+    def model(self):
+        return listen.model()
+
     def words(self):
         return {"entries": [{"heard": heard, "meant": meant} for heard, meant in words.entries()], "terms": words.TERMS}
 
@@ -300,6 +303,7 @@ ROUTES = [
     ("GET", "/api/dictations", Handler.find), ("POST", "/api/dictations", Handler.bring), ("DELETE", "/api/dictations", Handler.delete),
     ("GET", r"/api/dictations/(\d+)/sound", Handler.sound), ("PATCH", r"/api/dictations/(\d+)", Handler.correct),
     ("GET", "/api/settings", Handler.settings), ("PATCH", "/api/settings", Handler.change_settings),
+    ("GET", "/api/model", Handler.model),
     ("GET", "/api/words", Handler.words), ("POST", "/api/words", Handler.add_word),
     ("PATCH", "/api/words", Handler.change_word), ("DELETE", "/api/words", Handler.remove_word),
 ]

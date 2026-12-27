@@ -13,7 +13,9 @@ import time
 from . import listen, system
 from .text import DictationError, paste, traditional
 
-UNIT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "systemd", "surface-tools-dictation.service")
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+UNIT = os.path.join(ROOT, "systemd", "surface-tools-dictation.service")
+INSTALLER = os.path.join(ROOT, "scripts", "install-dictation.sh")
 
 
 def superwhisper_installed():
@@ -71,10 +73,17 @@ def service(verb, name):
         raise DictationError(err or out)
 
 
+def install():
+    """Gets the speech model, with its progress in the terminal, and puts it to use."""
+    if subprocess.call([INSTALLER]) != 0:
+        raise DictationError("the speech model is not installed; what was downloaded is kept for the next try")
+    use_own()
+
+
 def use_own():
     """Our own service in the place of Superwhisper's, once it is ready to listen."""
     if not listen.installed():
-        raise DictationError("the speech model is missing; run scripts/install-dictation.sh first")
+        raise DictationError("the speech model is missing; surface-tools dictation install gets it")
     service("enable", UNIT)  # By its path: disabling a linked unit removes the link too.
     for _ in range(60):
         if listen.ask("status"):

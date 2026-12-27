@@ -72,9 +72,13 @@ After an update that adds files to `plugin/`, run `omarchy restart shell`.
 ## Dictation
 
 ```bash
-scripts/install-dictation.sh   # the speech model (1.5 GB) and its engine, into ~/.local/share/surface-tools
-surface-tools dictation on     # takes over Omarchy's dictation keys and stops Superwhisper's service
+surface-tools dictation install
 ```
+
+This is also a button in the Dictation tab of the card while the model is missing. `install.sh` does not do it. It
+gets the speech model (1.5 GB) and builds its engine, into `~/.local/share/surface-tools`, then takes over
+Omarchy's dictation keys and stops Superwhisper's service, as `dictation on` does. When it is interrupted,
+the download goes on where it stopped.
 
 Hold Right Alt and talk, or press Alt+Space to start and again to stop; Escape drops the recording.
 The text is pasted where the cursor is, in Taiwan's characters, words and punctuation. Everything

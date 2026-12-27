@@ -131,6 +131,7 @@ await check("a change to the file shows", listed, ["Omarchy 4", "Hyprland", "Tau
 
 await press("設定")
 await check("settings", `document.querySelector("#keep_count").value`, "5000")
+await check("the model", `/^Qwen3-ASR 1.7B · .*安裝$/.test(document.querySelector("#model").textContent)`, true)
 await picture("history-settings")
 await type("#keep_count", "10")
 await press("儲存", `document.querySelector("#settings")`)

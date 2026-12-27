@@ -70,7 +70,8 @@
   "dictation.none": "還沒有紀錄",
   "dictation.window": "聽寫設定",
   "dictation.engine": "聽寫程式",
-  "dictation.missing": "語音模型尚未安裝，請執行 scripts/install-dictation.sh。",
+  "dictation.missing": "語音模型尚未安裝。安裝後，語音會在這台電腦上轉成文字，不會上傳。",
+  "dictation.install": "安裝語音模型（1.5 GB）",
   "dictation.listening": "聆聽中…",
   "dictation.nothing": "沒有聽到說話",
   "dictation.failed": "聽寫失敗",
@@ -132,5 +133,10 @@
   "history.term": "新的詞",
   "history.add": "加入",
   "history.saved": "已儲存",
-  "history.wordBad": "這個詞不能用"
+  "history.wordBad": "這個詞不能用",
+  "history.model": "語音模型",
+  "history.modelReady": "已安裝",
+  "history.modelMissing": "尚未安裝",
+  "history.modelHint": "在這台電腦上執行，聲音不會上傳。",
+  "history.modelGet": "到面板的「聽寫」分頁安裝。"
 }

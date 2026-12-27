@@ -40,7 +40,7 @@ article .meta { margin-right: auto; }
 #tabs button[aria-selected=true] { border-color: var(--accent); color: inherit; font-weight: 600; }
 form.row { margin: 12px 0; }
 form input { flex: 1 1 140px; }
-section h2 { color: inherit; font-size: 16px; margin-bottom: 0; }
+section h2, #settings h2 { color: inherit; font-size: 16px; margin-bottom: 0; }
 #settings label { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 16px 0 0; max-width: 480px; }
 #settings input[type=number] { width: 110px; }
 #settings hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
@@ -117,6 +117,10 @@ dialog .end { justify-content: flex-end; margin-top: 20px; }
   <label><span data-text="keepDays"></span><input type="number" id="keep_days" min="0" max="1000000" step="1"></label>
   <div class="dim" data-text="forever"></div>
   <p><button id="save" class="main" data-text="save"></button></p>
+  <hr>
+  <h2 data-text="model"></h2>
+  <div id="model"></div>
+  <div class="dim" id="modelHint"></div>
   <hr>
   <button id="clear" class="danger" data-text="clear"></button>
 </main>
@@ -490,6 +494,9 @@ async function loadSettings() {
   $("keep_sound").checked = !!now.keep_sound
   $("keep_count").value = now.keep_count
   $("keep_days").value = now.keep_days
+  const model = await call("GET", "/api/model")
+  $("model").textContent = [model.name, ...model.installed ? [(model.bytes / 1e9).toFixed(1) + " GB"] : [], say(model.installed ? "modelReady" : "modelMissing")].join(" · ")
+  $("modelHint").textContent = say(model.installed ? "modelHint" : "modelGet")
 }
 $("save").onclick = tries(async () => {
   if (!$("keep_count").reportValidity() || !$("keep_days").reportValidity()) return
