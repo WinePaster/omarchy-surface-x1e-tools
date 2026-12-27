@@ -137,7 +137,7 @@ engine moves the sensor's exposure compensation until the face is right. The dri
 sensor streams.
 
 YuNet finds the face and SFace compares it, both in ncnn at full precision: at half precision the results
-differ from those of the published models. A face is the enrolled one from a likeness of 0.5 (SFace's authors
+differ from those of the published models. A face is the enrolled one from a likeness of 0.6 (SFace's authors
 use 0.363). `--numbers` prints what is measured.
 
 ### The lock screen

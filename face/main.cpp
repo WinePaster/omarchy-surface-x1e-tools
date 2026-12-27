@@ -42,7 +42,8 @@ constexpr size_t MOST = 60;  // Samples: three looks.
 constexpr int SECONDS = 120;
 
 // SFace's authors call two faces the same from 0.363. An unlock needs to be surer than that.
-constexpr float SAME = 0.5f, SAME_TURNED = 0.3f;
+constexpr float SAME = 0.6f;
+constexpr float SAME_FRONT = 0.5f, SAME_TURNED = 0.3f;  // Between the samples of one enrolment.
 constexpr int IN_A_ROW = 3;
 
 // For the lock screen: how long to look each time, how many comparisons make a stranger, and how many
@@ -197,7 +198,7 @@ public:
         // Everything has to be the face of the first step.
         size_t front = std::min<size_t>(samples.size(), STEPS[0].samples);
         for (size_t i = 0; i < front; i++)
-            if (likeness(print, samples[i]) < (step ? SAME_TURNED : SAME)) {
+            if (likeness(print, samples[i]) < (step ? SAME_TURNED : SAME_FRONT)) {
                 if (step == 0) *this = Enrolment();  // The first one may have been the odd one.
                 return "same";
             }

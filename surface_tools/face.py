@@ -16,7 +16,7 @@ STORE = "/var/lib/surface-tools/face"
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "scripts", "install-face.sh")
 PAM = "/etc/pam.d/omarchy-lock-fingerprint"
 LOCK_SCRIPT = os.path.join(os.path.dirname(SCRIPT), "face-lock.sh")
-STEPS, LEAST = 5, 0.5  # As in face/main.cpp.
+STEPS, LEAST = 5, 0.6  # As in face/main.cpp.
 
 
 class FaceError(Exception):
