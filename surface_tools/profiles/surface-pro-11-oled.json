@@ -7,6 +7,7 @@
   "pen": ["iptsd-virtual-stylus-045e:0c83", "spi-045e:0c83-stylus"],
   "posture": {
     "path": "/sys/bus/surface_aggregator/devices/01:26:01:00:01/state",
+    "switch": "Microsoft Surface POS Tablet Mode Switch",
     "laptop_states": ["laptop", "closed"]
   },
   "services": ["iptsd@*.service", "surface-pro-11-sensors.service", "iio-sensor-proxy.service"],

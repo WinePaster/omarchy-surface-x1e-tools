@@ -22,7 +22,7 @@ def catalog():
 
 
 def poke():
-    system.run("systemctl", "--user", "kill", "--kill-whom=main", "-s", "USR1", "surface-tools.service")
+    system.run(*daemon.POKE.split())
 
 
 def cmd_status(profile, args):

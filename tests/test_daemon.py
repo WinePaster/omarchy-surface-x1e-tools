@@ -15,7 +15,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 HYPRCTL = '''#!/usr/bin/python3
 import json, re, sys
 state = "%s/transform"
-if sys.argv[1] == "eval":
+if sys.argv[1] == "eval" and "switch:" in sys.argv[2]:
+    open(state + ".switch", "a").write(sys.argv[2] + "\\n")
+    print("ok")
+elif sys.argv[1] == "eval":
     turn = re.search(r"hl.monitor.*transform = (\\d)", sys.argv[2]).group(1)
     assert sys.argv[2].count("transform = " + turn) == 5
     open(state, "w").write(turn)
@@ -87,13 +90,19 @@ class Daemon(unittest.TestCase):
     def test_lock_reload_and_return_to_laptop(self):
         self.assertFalse((self.dir / "transform.log").exists(), "an untouched laptop must stay untouched")
         (self.dir / "posture").write_text("tablet\n")
-        time.sleep(1.5)
+        time.sleep(0.2)
+        self.process.send_signal(signal.SIGUSR1)  # What Hyprland's switch binding does.
+        time.sleep(0.4)
+        self.assertEqual((self.dir / "shell.log").read_text().split()[-1], "on")
         self.save(locked=1)
         self.expect(1)
         # A config reload straightens the panel; the daemon turns it back.
         (self.dir / "transform").write_text("0")
         self.events.send(b"configreloaded>>\n")
         self.expect(1)
+        asked = (self.dir / "transform.switch").read_text().splitlines()
+        self.assertEqual(len(asked), 2, "a reload drops the binding, so it must be made again")
+        self.assertIn('switch:on:Microsoft Surface POS Tablet Mode Switch', asked[1])
         # The keyboard comes back: upright and unlocked.
         (self.dir / "posture").write_text("laptop\n")
         self.expect(0)

@@ -11,7 +11,8 @@ import sys
 from . import device, rotation, system
 
 SETTLE_MS = 350       # how long an orientation must hold before the screen follows
-POSTURE_POLL_S = 5    # backstop for the posture file's change notification
+POSTURE_POLL_S = 5    # backstop for the word Hyprland sends when the tablet switch changes
+POKE = "systemctl --user kill --kill-whom=main -s USR1 surface-tools.service"
 
 
 def log(message):
@@ -43,27 +44,11 @@ class Daemon:
                                          self.sensor_appeared, self.sensor_vanished)
         glib.unix_signal_add(glib.PRIORITY_DEFAULT, signal.SIGUSR1, self.on_poke)
         glib.timeout_add_seconds(POSTURE_POLL_S, self.on_poll)
-        self.watch_posture()
         self.watch_hyprland()
+        self.watch_switch()
         self.update()
 
     # Sources of change
-
-    def watch_posture(self):
-        try:
-            self.posture = open(self.profile["posture"]["path"], encoding="utf-8")
-        except OSError:
-            return
-        self.posture.read()
-        self.GLib.io_add_watch(self.posture.fileno(), self.GLib.PRIORITY_DEFAULT,
-                               self.GLib.IOCondition.PRI | self.GLib.IOCondition.ERR, self.on_posture)
-
-    def on_posture(self, *_):
-        # Reading from the start is what arms sysfs for the next change.
-        self.posture.seek(0)
-        self.posture.read()
-        self.update()
-        return True
 
     def watch_hyprland(self):
         path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "hypr",
@@ -73,6 +58,12 @@ class Daemon:
         self.events.setblocking(False)
         self.GLib.io_add_watch(self.events.fileno(), self.GLib.PRIORITY_DEFAULT,
                                self.GLib.IOCondition.IN | self.GLib.IOCondition.HUP, self.on_hyprland)
+
+    def watch_switch(self):
+        try:
+            rotation.announce(self.profile["posture"]["switch"], POKE)
+        except rotation.RotationError as error:
+            print(f"tablet switch: {error}", file=sys.stderr)
 
     def on_hyprland(self, *_):
         try:
@@ -84,6 +75,8 @@ class Daemon:
         # A reload straightens the panel again; so does plugging in a monitor.
         if b"configreloaded>>" in data or b"monitoradded" in data:
             self.schedule(force=True)
+        if b"configreloaded>>" in data:
+            self.watch_switch()
         return True
 
     def sensor_appeared(self, connection, _name, _owner):
@@ -110,6 +103,7 @@ class Daemon:
 
     def on_poll(self):
         if self.tablet != device.is_tablet(self.profile, self.settings.load()):
+            log("the posture changed without word from Hyprland")
             self.update()
         elif self.wants_sensor() != self.claimed:
             self.claim()
@@ -126,6 +120,8 @@ class Daemon:
         """Whether to hold the accelerometer: only in a tablet that may turn, and only once it is there."""
         if not (self.tablet and self.proxy and self.settings.load()["locked"] is None):
             return False
+        if self.claimed:
+            return True
         # Asked anew each time: iio-sensor-proxy takes its name before it has found the
         # accelerometer, and tells only programs that hold a claim that it has. A claim
         # made before that never reports.

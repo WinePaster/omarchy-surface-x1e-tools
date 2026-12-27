@@ -40,6 +40,9 @@ puts the screen upright and unlocks it. Don't run another auto-rotation tool bes
 Beside external monitors the panel keeps its position, so a monitor placed below it may overlap
 while the screen is upright.
 
+How it learns of the keyboard and the sensor, what has gone wrong before, and how to read its log are in
+[docs/rotation.md](docs/rotation.md) (in Traditional Chinese).
+
 ## The on-screen keyboard
 
 In tablet mode it comes up when a text field is touched, and goes when the field does. Zhuyin keys

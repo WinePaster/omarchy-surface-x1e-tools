@@ -60,6 +60,22 @@ def build_lua(monitor, inputs, transform, alone):
     return "\n".join(lines)
 
 
+def announce(switch, command):
+    """Has Hyprland run the command whenever the tablet switch changes, until its next reload.
+
+    The kernel's driver tells only the switch's input device, which root, the input
+    group and Hyprland may read. A reload starts a new Lua state and drops the
+    bindings, so the global keeps a restarted daemon from binding twice.
+    """
+    if not SAFE_NAME.match(switch):
+        raise RotationError(f"unsafe device name: {switch!r}")
+    binds = " ".join(f'hl.bind("switch:{way}:{switch}", hl.dsp.exec_cmd("{command}"), {{ locked = true }})'
+                     for way in ("on", "off"))
+    code, out, err = system.run("hyprctl", "eval", f"if not surface_tools_switch then {binds} surface_tools_switch = true end")
+    if code != 0 or out != "ok":
+        raise RotationError(out or err or "hyprctl eval failed")
+
+
 def current(profile):
     monitor = panel(profile)
     return None if monitor is None else monitor.get("transform", 0)
