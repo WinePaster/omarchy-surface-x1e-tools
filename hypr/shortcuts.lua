@@ -12,3 +12,12 @@ hl.bind("Escape", function()
     hl.exec_cmd("omarchy-dictation-surface-tools cancel")
   end
 end, { description = "Surface Tools: drop the dictation", non_consuming = true, ignore_mods = true })
+
+-- "dictation enter" presses it through this. Sent to the window, so that keys held down do not
+-- mix with it, and in two halves, as Omarchy does for its clipboard keys.
+function o.surface_tools_enter()
+  hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Return", state = "down" }))
+  hl.timer(function()
+    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Return", state = "up" }))
+  end, { timeout = 50, type = "oneshot" })
+end

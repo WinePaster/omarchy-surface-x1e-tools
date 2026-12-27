@@ -155,8 +155,10 @@ class Dictating(unittest.TestCase):
         for name, file in (("RECORDING", "recording"), ("SOCKET", "socket")):
             self.enterContext(mock.patch.object(listen, name, f"{directory.name}/{file}"))
         self.enterContext(mock.patch("builtins.print"))
-        self.pasted, self.shown = [], []
-        self.service = listen.Service(Engine(), open_microphone=lambda: self.microphone, paste=self.pasted.append, show=self.shown.append)
+        self.pasted, self.shown = [], []  # Enter is pasted as "⏎".
+        self.service = listen.Service(Engine(), open_microphone=lambda: self.microphone, paste=self.pasted.append,
+                                      press_enter=lambda: self.pasted.append("⏎"), show=self.shown.append)
+        self.enterContext(mock.patch.object(listen, "PASTED_S", 0))
         self.hear((1, 40), (0, 10))
 
     def hear(self, *parts):
@@ -211,6 +213,37 @@ class Dictating(unittest.TestCase):
         self.assertEqual((self.pasted, store.find(), self.shown[-1]), ([], [], "closed"))
         self.assertFalse(os.path.exists(f"{store.STATE}/sound"))
         self.assertFalse(self.service.answer("again")["ok"])
+
+    def test_enter(self):
+        self.service.answer("enter")
+        self.assertEqual(self.pasted, ["⏎"])
+        self.service.answer("start")
+        self.heard()
+        self.service.answer("enter")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual(self.pasted, ["⏎", "聽40", "⏎"])
+        self.service.answer("enter")
+        self.assertEqual(self.pasted[3:], ["⏎"])
+
+    def test_enter_while_the_text_is_being_written(self):
+        gate, write = threading.Event(), self.service.engine.write
+        self.service.engine.write = lambda *args: gate.wait(10) and write(*args)
+        self.service.answer("start")
+        self.heard()
+        self.service.answer("stop")
+        self.service.answer("enter")
+        self.assertEqual(self.pasted, [])
+        gate.set()
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual(self.pasted, ["聽40", "⏎"])
+
+    def test_no_enter_without_a_text(self):
+        self.hear((0, 100))
+        self.service.answer("start")
+        self.heard()
+        self.service.answer("enter")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual(self.pasted, [])
 
     def test_silence(self):
         self.hear((0, 100))

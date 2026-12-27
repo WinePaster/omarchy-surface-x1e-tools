@@ -16,6 +16,7 @@ DICTATION = {
     "off": "Superwhisper alone",
     "start": "record", "stop": "stop, and paste the text", "toggle": "either of them",
     "cancel": "drop the recording", "finish": "like stop, but fails when nothing is recorded",
+    "enter": "press Enter, after the text when there is a recording to end",
     "again": "paste the last text again", "status": "idle, recording or writing",
     "transcribe": "print the text of a sound or video file", "words": "edit the names and terms to know",
     "window": "history, words and settings", "history": "print it",

@@ -30,6 +30,7 @@ surface-tools fix apply # asks for your password
 | `keyboard show\|hide\|toggle` | The on-screen keyboard |
 | `dictation on\|superwhisper\|off` | What Omarchy's dictation keys reach: our own service, Superwhisper with its text converted, or Superwhisper alone |
 | `dictation start\|stop\|toggle\|cancel` | Records, and pastes what was said |
+| `dictation enter` | Presses Enter, for a pen's button: ends a recording first, and waits for its text |
 | `dictation window` | What was dictated, the names and terms to know, and the settings |
 | `dictation again`, `history`, `import` | Pastes the last text again; prints them all; takes over Superwhisper's records |
 | `dictation transcribe FILE` | Prints the text of a sound or video file |

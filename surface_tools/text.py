@@ -30,6 +30,12 @@ def copy(text):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def press_enter():
+    code, out, err = system.run("hyprctl", "dispatch", "o.surface_tools_enter")
+    if code != 0 or out != "ok":
+        raise DictationError(f"Enter could not be pressed: {err or out}")
+
+
 def paste(text):
     copy(text)
     code, out, err = system.run("hyprctl", "dispatch", "o.universal_paste")

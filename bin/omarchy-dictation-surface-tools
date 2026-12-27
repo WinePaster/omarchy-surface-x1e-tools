@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -SE
 # omarchy:summary=Record dictation using Surface Tools
-# omarchy:args=<start|stop|toggle|cancel>
+# omarchy:args=<start|stop|toggle|cancel|enter>
 """What Omarchy's dictation keys run. Without the package, so that a key press costs little."""
 import os
 import socket
@@ -8,8 +8,8 @@ import subprocess
 import sys
 
 command = sys.argv[1] if len(sys.argv) == 2 else ""
-if command not in ("start", "stop", "toggle", "cancel"):
-    sys.exit("Usage: omarchy dictation surface-tools <start|stop|toggle|cancel>")
+if command not in ("start", "stop", "toggle", "cancel", "enter"):
+    sys.exit("Usage: omarchy dictation surface-tools <start|stop|toggle|cancel|enter>")
 try:
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(3)
@@ -17,6 +17,8 @@ try:
         client.sendall(command.encode() + b"\n")
         client.recv(4096)
 except OSError:
+    if command == "enter":
+        subprocess.run(["hyprctl", "-q", "dispatch", "o.surface_tools_enter"])
     if command in ("start", "toggle"):
         subprocess.run(["omarchy-osd", "-i", "microphone", "-m", "surface-tools-dictation.service?", "-d", "2500"])
         subprocess.run(["systemctl", "--user", "--no-block", "start", "surface-tools-dictation.service"])

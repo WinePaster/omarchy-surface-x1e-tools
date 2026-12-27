@@ -8,7 +8,7 @@ the last part is left to wait for. That one is begun at every short pause alread
 is of use when nothing more is said. Nothing leaves the machine.
 
 Commands on the socket, one a connection, answered with one line of JSON:
-  start | stop | toggle | cancel | finish | again | status | transcribe PATH
+  start | stop | toggle | cancel | finish | enter | again | status | transcribe PATH
 "watch" instead keeps its connection, and is sent {"state": ...} and, while recording, {"level": 0..1}.
 """
 import array
@@ -37,6 +37,7 @@ TAIL_S = 0.15               # still on its way from the microphone when the key 
 LONGEST_S = 600
 QUIET_DB, LOUD_DB = -62, -42  # Between pauses and speech, at the volume this microphone is used at.
 LEVEL_S = 0.05
+PASTED_S = 0.3              # from the paste keys until the window has the text, before Enter
 
 SHARE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "surface-tools")
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "surface-tools")
@@ -158,6 +159,8 @@ class Recording(threading.Thread):
         self.ending = threading.Event()
         self.cancelled = False
         self.failed = False
+        self.enter = False      # To be pressed after the text,
+        self.delivered = False  # which is too late now.
         self.texts = []
         self.draft = None    # The sound since the last cut, when it may be a whole part.
         self.drafted = None  # (sound, text)
@@ -246,11 +249,12 @@ class Engine:
 
 
 class Service:
-    def __init__(self, engine, open_microphone=microphone, paste=text.paste, show=None):
-        self.engine, self.open_microphone, self.paste = engine, open_microphone, paste
+    def __init__(self, engine, open_microphone=microphone, paste=text.paste, press_enter=text.press_enter, show=None):
+        self.engine, self.open_microphone, self.paste, self.press_enter = engine, open_microphone, paste, press_enter
         self.display = show or (lambda what: None)
         self.lock = threading.Lock()
         self.recording = None
+        self.last = None  # The recording that was started last.
         self.writing = 0
         self.watchers = []
         self.parts = queue.Queue()  # (recording, sound or None at its end, whether that is a draft)
@@ -290,7 +294,7 @@ class Service:
             if self.recording:
                 return
             open(RECORDING, "w").close()
-            self.recording = Recording(self)
+            self.recording = self.last = Recording(self)
             self.recording.start()
 
     def stop(self):
@@ -300,6 +304,17 @@ class Service:
             self.recording.ending.set()
             self.release(self.recording)
             return True
+
+    def enter(self):
+        """Presses Enter, after the text if there is one on its way."""
+        with self.lock:
+            coming = (self.recording or self.writing) and not (self.last.delivered or self.last.cancelled)
+            if coming:
+                self.last.enter = True
+        if coming:
+            self.stop()
+        else:
+            self.press_enter()
 
     def cancel(self):
         with self.lock:
@@ -330,6 +345,8 @@ class Service:
                 self.start()
         elif command == "cancel":
             self.cancel()
+        elif command == "enter":
+            self.enter()
         elif command == "again":
             entries = store.find(limit=1)
             if not entries:
@@ -409,6 +426,11 @@ class Service:
             self.paste(text)
             self.show("closed")
             waited = time.monotonic() - (recording.ended_at or time.monotonic())
+            with self.lock:
+                recording.delivered = True
+            if recording.enter:
+                time.sleep(PASTED_S)
+                self.press_enter()
         finally:
             store.add_sound(number, recording.sound)  # Last, for nobody waits for it.
         # Never the text itself: the journal is not the place for it.
