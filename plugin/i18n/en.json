@@ -1,5 +1,8 @@
 {
   "title": "Surface Tools",
+  "setup.missing": "The plugin is here, but its command and its service are not installed yet. That needs no password, and restarts the bar.",
+  "setup.install": "Finish installing",
+  "setup.unsupported": "Surface Tools only runs on the Surface Pro 11 with the OLED screen.",
   "tab.tablet": "Tablet",
   "tab.power": "Power",
   "tablet.now": "Used as",

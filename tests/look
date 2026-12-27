@@ -14,7 +14,7 @@ look() {
   for item in "$OMARCHY_PATH"/shell/*; do
     [[ ${item##*/} == shell.qml ]] || ln -s "$item" "$config/${item##*/}"
   done
-  ln -s "$here/plugin" "$config/surfacetools"
+  ln -s "$here/plugin" "$config/surfacetools"; ln -s "$here/manifest.json" "$config/"
   cat > "$config/shell.qml" <<QML
 import QtQuick
 import Quickshell
@@ -50,7 +50,7 @@ board() {
   for item in "$OMARCHY_PATH"/shell/*; do
     [[ ${item##*/} == shell.qml ]] || ln -s "$item" "$config/${item##*/}"
   done
-  ln -s "$here/plugin" "$config/surfacetools"
+  ln -s "$here/plugin" "$config/surfacetools"; ln -s "$here/manifest.json" "$config/"
   cat > "$config/shell.qml" <<QML
 import QtQuick
 import Quickshell

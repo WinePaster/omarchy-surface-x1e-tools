@@ -11,6 +11,10 @@ Item {
 
   property bool active: false
   property string page: "home"
+  // Omarchy adds a plugin by copying it, so the command may not be there yet, or the machine may be another.
+  property string setup: ""  // "ready", "missing" or "unsupported"; empty until it was looked at.
+  readonly property string shown: setup === "missing" || setup === "unsupported" ? "setup" : page
+  readonly property string folder: decodeURIComponent(String(Qt.resolvedUrl("..")).replace("file://", "")).replace(/\/$/, "")
   property var told: null  // What the machine said last,
   property var hopes: ({})  // and what was asked of it since, by section: a button must not wait to answer.
   readonly property var info: {
@@ -32,10 +36,14 @@ Item {
   property bool detailed: false
 
   signal terminal(string args)
+  signal install(string script)
   // The card has to go first, so that the text lands in the window behind it.
   signal dismissed(string args)
 
-  function refresh() { if (!reader.running) reader.running = true }
+  function refresh() {
+    if (setup !== "ready") looker.running = true
+    else if (!reader.running) reader.running = true
+  }
 
   // Every argument is a word from this file or from the CLI's own fixed lists. HOPE is what the
   // status will say if it works: { section: { field: value } }.
@@ -82,6 +90,18 @@ Item {
   }
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  Process {
+    id: looker
+    command: ["sh", "-c", 'command -v surface-tools > /dev/null && echo ready && exit; "$1/bin/surface-tools" status --json tablet > /dev/null 2>&1; [ $? = 3 ] && echo unsupported || echo missing', "sh", root.folder]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        root.setup = text.trim()
+        if (root.setup === "ready") root.refresh()
+      }
+    }
+  }
 
   Process {
     id: reader
@@ -133,15 +153,41 @@ Item {
     spacing: Style.space(12)
 
     Home {
-      visible: root.page === "home"
+      visible: root.shown === "home"
       width: parent.width
       card: root
       strings: strings
     }
 
+    // After Omarchy has added the plugin, and before install.sh has run
+    Column {
+      visible: root.shown === "setup"
+      width: parent.width
+      spacing: Style.space(12)
+
+      Label {
+        text: strings.t("title")
+        font.pixelSize: Style.font.heading
+        font.weight: Font.DemiBold
+      }
+      Label {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: strings.t(root.setup === "unsupported" ? "setup.unsupported" : "setup.missing")
+        opacity: 0.78
+      }
+      Chip {
+        visible: root.setup === "missing"
+        width: parent.width
+        iconText: "󰇚"
+        text: strings.t("setup.install")
+        onClicked: root.install(root.folder + "/install.sh")
+      }
+    }
+
     // The way back, over every page but the first
     Item {
-      visible: root.page !== "home"
+      visible: root.shown !== "home" && root.shown !== "setup"
       width: parent.width
       implicitHeight: Style.space(38)
       Tile {
@@ -163,7 +209,7 @@ Item {
 
     // Tablet
     Column {
-      visible: root.page === "tablet"
+      visible: root.shown === "tablet"
       width: parent.width
       spacing: Style.space(10)
 
@@ -231,7 +277,7 @@ Item {
 
     // Power
     Column {
-      visible: root.page === "power"
+      visible: root.shown === "power"
       width: parent.width
       spacing: Style.space(10)
 
@@ -279,7 +325,7 @@ Item {
 
     // Screen, below the power
     Column {
-      visible: root.page === "power" && root.info !== null
+      visible: root.shown === "power" && root.info !== null
       width: parent.width
       spacing: Style.space(10)
 
@@ -303,7 +349,7 @@ Item {
 
     // Dictation
     Column {
-      visible: root.page === "dictation"
+      visible: root.shown === "dictation"
       width: parent.width
       spacing: Style.space(10)
 
@@ -394,7 +440,7 @@ Item {
 
     // Face
     Column {
-      visible: root.page === "settings"
+      visible: root.shown === "settings"
       width: parent.width
       spacing: Style.space(10)
 
@@ -470,7 +516,7 @@ Item {
 
     // Pen and keyboard
     Column {
-      visible: root.page === "devices"
+      visible: root.shown === "devices"
       width: parent.width
       spacing: Style.space(10)
 
@@ -537,7 +583,7 @@ Item {
 
     // Diagnostics: only what is wrong, until asked for all
     Column {
-      visible: root.page === "settings"
+      visible: root.shown === "settings"
       width: parent.width
       spacing: Style.space(10)
 

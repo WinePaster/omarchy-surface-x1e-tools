@@ -136,7 +136,7 @@ Omarchy 的鎖定畫面沒有被修改。它本來就有給指紋用的第二種
 
 ```bash
 tests/run                # 全部單元測試，同時執行
-tests/clean_install 資料夾 # 在沙盒裡用全新帳號安裝和移除
+tests/clean_install 資料夾 # 在沙盒裡用全新帳號安裝和移除；加上 added 就從 omarchy plugin add 開始
 tests/card               # 點面板，搭配反應很慢的假機器
 tests/tiles 資料夾        # 拍面板的樣子，再實際點擊和拖曳
                          # SAMPLE=en 或 SAMPLE=zh-TW 用假資料拍這個 repo 的圖片

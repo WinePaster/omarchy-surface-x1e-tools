@@ -178,7 +178,7 @@ animations are off.
 ## Tests
 
 ```bash
-tests/clean_install DIR  # installs and removes it as a new user would, in a sandbox
+tests/clean_install DIR  # installs and removes it as a new user would, in a sandbox; "DIR added" by "omarchy plugin add"
 tests/run        # everything, at the same time; the keyboard tests use a private fcitx5
 tests/lock DIR   # types on a real lock screen, in a Hyprland on a hidden workspace of this one
 tests/console DIR  # window sizes beside the keyboard, in the same way

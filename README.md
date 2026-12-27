@@ -5,7 +5,7 @@
 Makes a Surface Pro 11 feel at home on [Omarchy](https://omarchy.org): tablet mode, an on-screen keyboard, brightness
 that follows the light, dictation that stays on the machine, and one card in the bar for all of it.
 
-![The card: its first page, power, and dictation](docs/pictures/card.en.webp)
+![The card: its first page, power, and dictation](preview.webp)
 
 > [!WARNING]
 > **Face unlock is experimental.** A photograph on paper did not pass in one short try, and nobody has tried yet
@@ -38,13 +38,22 @@ It has been used on one machine so far. Reports from others are welcome.
 ## Install
 
 ```bash
-git clone https://github.com/WinePaster/omarchy-surface-x1e-tools
-cd omarchy-surface-x1e-tools && ./install.sh
-surface-tools doctor
+omarchy plugin add https://github.com/WinePaster/omarchy-surface-x1e-tools --enable
 ```
 
-`install.sh` makes links from your home to this folder, so keep the folder, and starts a user service. `doctor` says what else there is to do.
-Dictation and face unlock are installed from the card, if you want them. To update: `git pull && ./install.sh`.
+Then open the card in the bar and press **Finish installing**: Omarchy only adds the plugin, and this puts the command and the service beside it.
+Or keep the folder where you like, which does both at once:
+
+```bash
+git clone https://github.com/WinePaster/omarchy-surface-x1e-tools
+cd omarchy-surface-x1e-tools && ./install.sh
+```
+
+`install.sh` makes links from your home to this folder, so keep the folder, and starts a user service. `surface-tools doctor` says what
+else there is to do. Dictation and face unlock are installed from the card, if you want them.
+
+To update: `git pull && ./install.sh` in that folder. Omarchy's copy is in `~/.config/omarchy/plugins/omarchy-surface-x1e-tools`;
+`omarchy plugin update` brings it the new version, and its `install.sh` starts that.
 
 ## What it changes on your system
 
@@ -65,11 +74,12 @@ Problem reports never need them: `surface-tools status --json` prints the last f
 ```bash
 surface-tools face lock off && surface-tools face uninstall   # if you installed face unlock
 surface-tools fix revert                                      # if you applied the fixes
-./install.sh --remove
+./install.sh --remove                                         # in the folder it was installed from
+omarchy plugin remove omarchy-surface-x1e-tools               # if "omarchy plugin add" brought it
 rm -r ~/.local/share/surface-tools ~/.local/state/surface-tools ~/.config/surface-tools
 ```
 
-The last line deletes the speech model, **every dictation you kept** and your word list.
+Keep to this order: without its folder the plugin can't take back its links. The last line deletes the speech model, **every dictation you kept** and your word list.
 
 ## More
 

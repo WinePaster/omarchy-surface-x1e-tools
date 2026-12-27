@@ -58,8 +58,35 @@ ShellRoot {
   }
 }
 QML
+# Before install.sh the card offers to run it, and says so on another machine. Only the plugin's own copy
+# of the command is there then, two folders up from the card.
+before() { # WHAT EXIT_CODE WANTED
+  local shell="$work/$3"
+  mkdir -p "$shell/bin"; for item in "$OMARCHY_PATH"/shell/*; do [[ ${item##*/} == shell.qml ]] || ln -s "$item" "$shell/${item##*/}"; done
+  ln -s "$here/plugin" "$shell/surfacetools"
+  printf '#!/bin/sh\nexit %s\n' "$2" > "$shell/bin/surface-tools"; chmod +x "$shell/bin/surface-tools"
+  cat > "$shell/shell.qml" <<QML
+import QtQuick
+import Quickshell
+import "surfacetools"
+ShellRoot {
+  FloatingWindow { implicitWidth: 400; implicitHeight: 700; Content { id: card; width: 400; active: true; onInstall: function(script) { console.log("RUNS " + script) } } }
+  Timer { interval: 1200; running: true; onTriggered: {
+    console.log(card.setup === "$3" && card.shown === "setup" && !card.told ? "ok   $1" : "FAIL $1: " + card.setup + " " + card.shown)
+    card.install(card.folder + "/install.sh"); Qt.quit() } }
+}
+QML
+  PATH=/usr/bin QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
+    timeout 20 quickshell -p "$shell" --no-color > "$shell/log" 2>&1 < /dev/null || true
+  grep -oE '(ok  |FAIL) .*' "$shell/log" || { tail -5 "$shell/log"; echo "FAIL $1: no answer"; }
+  grep -q "RUNS $shell/install.sh$" "$shell/log" || echo "FAIL $1: the wrong installer: $(grep RUNS "$shell/log")"
+  grep -E 'surfacetools.*(Error|Warning|rror:)' "$shell/log" | head -5 || true
+}
+before "offers to finish the installation" 0 missing > "$work/one" & before "says that the machine is another" 3 unsupported > "$work/two" &
 PATH="$work/bin:$PATH" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
   timeout 30 quickshell -p "$work/shell" --no-color > "$work/log" 2>&1 < /dev/null || true
+wait; cat "$work/one" "$work/two"
 grep -oE '(ok  |FAIL) .*|BAD$' "$work/log" | grep -v BAD || true
 grep -E 'surfacetools.*(Error|Warning|rror:)' "$work/log" | head -5 || true
+! grep -q FAIL "$work/one" "$work/two" || exit 1
 grep -q 'DONE$' "$work/log" || { tail -15 "$work/log"; exit 1; }

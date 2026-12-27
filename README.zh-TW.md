@@ -38,13 +38,22 @@
 ## 安裝
 
 ```bash
-git clone https://github.com/WinePaster/omarchy-surface-x1e-tools
-cd omarchy-surface-x1e-tools && ./install.sh
-surface-tools doctor
+omarchy plugin add https://github.com/WinePaster/omarchy-surface-x1e-tools --enable
 ```
 
-`install.sh` 會從你的家目錄連結到這個資料夾，並啟動一個使用者服務，所以請保留這個資料夾。`doctor` 會說明還有什麼要處理。
-聽寫和臉部解鎖需要時再從面板安裝。更新：`git pull && ./install.sh`。
+接著打開 bar 上的面板，按**完成安裝**。Omarchy 只會加入外掛，這一步才會裝上指令和服務。
+也可以自己選資料夾，一次裝好：
+
+```bash
+git clone https://github.com/WinePaster/omarchy-surface-x1e-tools
+cd omarchy-surface-x1e-tools && ./install.sh
+```
+
+`install.sh` 會從你的家目錄連結到這個資料夾，並啟動一個使用者服務，所以請保留這個資料夾。`surface-tools doctor` 會說明還有什麼要處理。
+聽寫和臉部解鎖需要時再從面板安裝。
+
+更新：在那個資料夾執行 `git pull && ./install.sh`。用 Omarchy 加入的，資料夾是
+`~/.config/omarchy/plugins/omarchy-surface-x1e-tools`；先執行 `omarchy plugin update`，再執行裡面的 `install.sh`，新版才會生效。
 
 ## 會改動系統的哪些地方
 
@@ -65,11 +74,12 @@ surface-tools doctor
 ```bash
 surface-tools face lock off && surface-tools face uninstall   # 有裝臉部解鎖才需要
 surface-tools fix revert                                      # 有套用修正才需要
-./install.sh --remove
+./install.sh --remove                                         # 在當初安裝的資料夾執行
+omarchy plugin remove omarchy-surface-x1e-tools               # 用 omarchy plugin add 加入的才需要
 rm -r ~/.local/share/surface-tools ~/.local/state/surface-tools ~/.config/surface-tools
 ```
 
-最後一行會刪除語音模型、**所有保留的聽寫紀錄**和你的詞彙。
+請照這個順序：資料夾先刪掉的話，連結就沒辦法自動清除。最後一行會刪除語音模型、**所有保留的聽寫紀錄**和你的詞彙。
 
 ## 更多
 

@@ -2,11 +2,12 @@
 # Installs and removes this checkout as somebody new would: an empty home with Omarchy's own settings, in
 # a sandbox with its own processes and session, in a Hyprland on a hidden workspace of this one. Only
 # the user's systemd is pretended, so whether the service runs is not tried, only that its unit is sound.
-# Usage: tests/clean_install OUTPUT_DIR
+# Usage: tests/clean_install OUTPUT_DIR [added]
+# "added": by "omarchy plugin add", as from the marketplace, and then with what the card's button runs.
 set -u
 here=$(realpath "$(dirname "$0")/..")
 if [[ ${1:-} != --inside ]]; then
-  out=$(realpath "$1")
+  out=$(realpath "$1"); how=${2:-cloned}
   work=$(mktemp -d "$XDG_RUNTIME_DIR/stt.XXXX")
   trap 'rm -rf "$work"' EXIT
   parent=$WAYLAND_DISPLAY; [[ $parent == /* ]] || parent=$XDG_RUNTIME_DIR/$parent
@@ -21,7 +22,7 @@ exec timeout -k 2 80 bwrap --unshare-pid --die-with-parent --ro-bind / / --dev-b
   --setenv HL_EXEC_RULE_TOKEN "\$HL_EXEC_RULE_TOKEN" --setenv HOME /home/newcomer --setenv USER newcomer --setenv LANG en_US.UTF-8 \\
   --setenv XDG_RUNTIME_DIR /run/user/new --setenv OMARCHY_PATH "$OMARCHY_PATH" --setenv XDG_CURRENT_DESKTOP Hyprland \\
   --setenv PATH "/home/newcomer/stub:/home/newcomer/.local/bin:$OMARCHY_PATH/bin:/usr/local/bin:/usr/bin" --chdir /home/newcomer \\
-  dbus-run-session -- /home/newcomer/surface-tools/tests/clean_install --inside > "$work/log" 2>&1
+  dbus-run-session -- /home/newcomer/surface-tools/tests/clean_install --inside $how > "$work/log" 2>&1
 SH
   chmod +x "$work/start"
   hyprctl dispatch "hl.dsp.exec_cmd('$work/start', { workspace = '99 silent', float = true, size = '1840 1200', render_unfocused = true, no_initial_focus = true })" > /dev/null
@@ -58,10 +59,23 @@ export HYPRLAND_INSTANCE_SIGNATURE=$signature WAYLAND_DISPLAY=${socket##*/}
 answers() { for _ in {1..40}; do timeout 2 omarchy-shell shell ping > /dev/null 2>&1 && return; sleep 0.5; done; return 1; }
 quickshell -n -p "$OMARCHY_PATH/shell" > "$HOME/shell.log" 2>&1 &
 check "Omarchy's shell starts" answers
-id=$(jq -r .id surface-tools/plugin/manifest.json)
+id=$(jq -r .id surface-tools/manifest.json)
 listed() { omarchy plugin list | grep "^$id " | tee /dev/stderr | grep -q " enabled"; }
 
-check "install.sh" surface-tools/install.sh
+place=surface-tools
+if [[ ${2:-} == added ]]; then
+  place=.config/omarchy/plugins/$id
+  git -C surface-tools init -q; git -C surface-tools add -A
+  git -C surface-tools -c user.name=x -c user.email=x@localhost commit -qm x
+  check "omarchy plugin add" omarchy plugin add "file://$HOME/surface-tools" --enable --yes
+  rm -rf surface-tools
+  sleep 2; check "the plugin is enabled before install.sh" listed
+  check "the card opens before install.sh" omarchy-shell shell toggle "$id"
+  hyprctl dismissnotify > /dev/null; sleep 2; grim /mnt/added-card.png
+  check "nothing is wrong in the log by then" bash -c '! grep -hE "surface-tools|x1e-tools" shell.log | grep -E "ERROR|Error|is not (defined|a type|installed)"'
+fi
+
+check "install.sh" $place/install.sh
 sleep 2; check "the shell answers after it" answers
 check "the command is found" surface-tools --version
 check "the plugin is enabled" listed
@@ -69,13 +83,15 @@ check "the icon is on the bar" jq -e --arg id "$id" '[.. | objects | select(.id?
 check "the unit is sound" systemd-analyze --user verify .config/systemd/user/surface-tools.service
 check "the service is asked for" grep -q "enable --now surface-tools.service" systemd
 check "the status can be read" jq -e .device <(surface-tools status --json)
-surface-tools doctor > /mnt/clean-doctor.txt 2>&1
+surface-tools doctor > "/mnt/clean-doctor-${2:-cloned}.txt" 2>&1
 sleep 2; check "the card opens" omarchy-shell shell toggle "$id"
-hyprctl dismissnotify > /dev/null; sleep 2; grim /mnt/clean-card.png
+hyprctl dismissnotify > /dev/null; sleep 2; grim "/mnt/clean-card-${2:-cloned}.png"
 check "nothing is wrong in the log" bash -c '! grep -hE "surface-tools|x1e-tools" shell.log | grep -E "ERROR|Error|is not (defined|a type|installed)"'
-check "install.sh again" surface-tools/install.sh
+check "install.sh again" $place/install.sh
 sleep 2; answers
-check "install.sh --remove" surface-tools/install.sh --remove
+check "install.sh --remove" $place/install.sh --remove
+[[ $place == surface-tools ]] || check "omarchy plugin remove" omarchy plugin remove "$id" --yes
 check "nothing is left behind" bash -c '! find .local/bin .config/systemd .config/omarchy/plugins .config/surface-tools -type l 2>/dev/null | grep .'
+check "the plugin is gone" bash -c '! ls -d .config/omarchy/plugins/*/ 2>/dev/null'
 check "the icon is gone" bash -c '! grep '"$id"' .config/omarchy/shell.json'
 mv "$report" "$HOME/result"

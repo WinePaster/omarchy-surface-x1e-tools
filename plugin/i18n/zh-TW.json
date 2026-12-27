@@ -1,5 +1,8 @@
 {
   "title": "Surface Tools",
+  "setup.missing": "外掛已經加入，但指令和服務還沒安裝。安裝不需要密碼，會重新啟動 bar。",
+  "setup.install": "完成安裝",
+  "setup.unsupported": "Surface Tools 只能在 OLED 螢幕的 Surface Pro 11 上使用。",
   "tab.tablet": "平板",
   "tab.power": "電源",
   "tablet.now": "目前用法",

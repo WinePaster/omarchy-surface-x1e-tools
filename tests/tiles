@@ -66,7 +66,7 @@ mkdir -p "$config"
 for item in "$OMARCHY_PATH"/shell/*; do
   [[ ${item##*/} == shell.qml ]] || ln -s "$item" "$config/${item##*/}"
 done
-cp -r "$here/plugin" "$config/surfacetools"
+cp -r "$here/plugin" "$config/surfacetools"; cp "$here/manifest.json" "$config/"
 cat > "$config/shell.qml" <<'QML'
 import QtQuick
 import Quickshell
@@ -133,7 +133,7 @@ check() {
   check "back" "" 293 68
   check "the first page again" "surface-tools rotate $lock" 412 403
   # Last, since it closes the card.
-  check "to the repository" "xdg-open $(jq -r .repository "$here/plugin/manifest.json")" 320 461
+  check "to the repository" "xdg-open $(jq -r .repository "$here/manifest.json")" 320 461
   press closed
 } > "$HOME/checks"
 mv "$HOME/checks" "$HOME/result"

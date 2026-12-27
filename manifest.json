@@ -11,8 +11,8 @@
     "service"
   ],
   "entryPoints": {
-    "barWidget": "BarWidget.qml",
-    "service": "Service.qml"
+    "barWidget": "plugin/BarWidget.qml",
+    "service": "plugin/Service.qml"
   },
   "barWidget": {
     "displayName": "Surface Tools",

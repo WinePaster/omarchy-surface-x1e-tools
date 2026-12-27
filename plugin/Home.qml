@@ -231,7 +231,7 @@ Column {
     implicitHeight: product.implicitHeight + Style.space(2)
     FileView {
       id: manifest
-      path: Qt.resolvedUrl("manifest.json")
+      path: Qt.resolvedUrl("../manifest.json")
       readonly property var facts: { try { return JSON.parse(text()) } catch (error) { return ({}) } }
     }
     // Leads to where it is published.

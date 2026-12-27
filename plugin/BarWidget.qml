@@ -104,6 +104,11 @@ BarWidget {
         root.close()
         root.bar.run("omarchy-launch-floating-terminal-with-presentation surface-tools " + args)
       }
+      onInstall: function(script) {
+        root.close()
+        // Read by two shells: the bar's, and the one in the terminal.
+        root.bar.run("omarchy-launch-floating-terminal-with-presentation " + Util.shellQuote(Util.shellQuote(script)))
+      }
     }
   }
 }
