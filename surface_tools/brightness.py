@@ -12,11 +12,13 @@ from . import system
 
 # log10(lux + 1), and the part of the backlight that suits it.
 CURVE = [(0, 0.10), (1, 0.22), (2, 0.45), (3, 0.75), (4, 1.0)]
+FOLDER, DPMS = "/sys/class/backlight", "/sys/class/drm/card*-eDP-1/dpms"
 NEAR = 0.4         # A point this close to a new one was about the same light.
 LEAST = 0.01
 BRIGHTER_S = 2     # A lamp goes on at once,
 DARKER_S = 5       # but a hand over the sensor is not the night.
 LEARN_S = 3        # A change by hand counts once it is left alone.
+UNSTEADY_S = 8     # Light that never settles is followed all the same.
 RAMP_MS, STEP_MS = 1200, 30
 
 
@@ -103,7 +105,10 @@ class Follower:
             return None
         if self.away is None:
             self.away = clock
-        if not fresh and clock - self.away < (BRIGHTER_S if want > now_at else DARKER_S):
+        waited = clock - self.away
+        if not fresh and waited < (BRIGHTER_S if want > now_at else DARKER_S):
+            return None
+        if abs(x - self.x) > 0.05 and waited < UNSTEADY_S:  # Still on its way: one change, not two.
             return None
         self.away = None
         self.log(f"{10 ** self.x - 1:.0f} lux: {now_at:.0%} to {want:.0%}")
@@ -113,12 +118,12 @@ class Follower:
 class Brightness:
     """The panel's side of it: the light sensor, the backlight, and the way between two levels."""
 
-    def __init__(self, name, bus, glib, gio, log, folder="/sys/class/backlight", memory=None, dpms=None):
+    def __init__(self, name, bus, glib, gio, log):
         self.name, self.bus, self.GLib, self.Gio, self.log = name, bus, glib, gio, log
-        self.path = f"{folder}/{name}"
-        self.dpms = dpms or next(iter(glob.glob("/sys/class/drm/card*-eDP-1/dpms")), "")
+        self.path = f"{FOLDER}/{name}"
+        self.dpms = next(iter(glob.glob(DPMS)), "")
         self.most = system.read_int(f"{self.path}/max_brightness")
-        self.memory = memory or Memory()
+        self.memory = Memory()
         self.follower = None
         self.timer = self.ramp = 0
         self.lux = None

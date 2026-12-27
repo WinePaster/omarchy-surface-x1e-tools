@@ -54,7 +54,15 @@ class Follower(unittest.TestCase):
         start = self.clock
         bright, changed = self.run_for(follower, 20, 8000, dark)
         self.assertGreater(bright, 0.85)
-        self.assertLessEqual(changed[0] - start, 4)
+        self.assertEqual(1, len(changed))
+        self.assertLessEqual(changed[0] - start, 7)
+
+    def test_follows_light_that_never_settles(self):
+        follower = brightness.Follower(self.memory)
+        now_at, _ = self.run_for(follower, 5, 193, 0.63)
+        for second in range(12):
+            now_at, changed = self.run_for(follower, 1, 3 if second % 2 else 12, now_at)
+        self.assertLess(now_at, 0.4)
 
     def test_learns_from_a_change_by_hand_and_keeps_it(self):
         follower = brightness.Follower(self.memory)

@@ -73,6 +73,16 @@ It can't type at the disk password or into Omarchy's menu.
 
 After an update that adds files to `plugin/`, run `omarchy restart shell`.
 
+## Brightness and refresh rate
+
+`surface-tools brightness auto` has the panel follow the light in the room. It starts from the brightness you have, and
+learns: change the brightness by hand, leave it for 3 seconds, and that is what this much light gets from then on. More
+light never makes the screen darker. `manual` stops it, and `forget` drops what was learned
+(`~/.local/state/surface-tools/brightness.json`). The light sensor is held only while the screen is lit.
+
+`surface-tools power refresh on` slows the panel to 60 Hz on battery and brings the former rate back on power. It is applied
+live, so the rate picked in Omarchy stays what it is. Both are off at first, and are on the card's Power tab.
+
 ## Dictation
 
 ```bash

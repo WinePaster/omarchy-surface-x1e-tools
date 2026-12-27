@@ -19,21 +19,29 @@ if sys.argv[1] == "eval" and "switch:" in sys.argv[2]:
     open(state + ".switch", "a").write(sys.argv[2] + "\\n")
     print("ok")
 elif sys.argv[1] == "eval":
+    rate = re.search(r"@([0-9.]+)", sys.argv[2]).group(1)
+    open(state + ".rate", "w").write(rate)
+    if "hl.device" not in sys.argv[2]:
+        print("ok")
+        sys.exit()
     turn = re.search(r"hl.monitor.*transform = (\\d)", sys.argv[2]).group(1)
     assert sys.argv[2].count("transform = " + turn) == 5
     open(state, "w").write(turn)
     open(state + ".log", "a").write(turn)
     print("ok")
 else:
-    print(json.dumps([{"name": "eDP-1", "width": 2880, "height": 1920, "refreshRate": 120.0,
+    print(json.dumps([{"name": "eDP-1", "width": 2880, "height": 1920, "refreshRate": float(open(state + ".rate").read()),
+                       "availableModes": ["2880x1920@120.00Hz", "2880x1920@60.00Hz"],
                        "scale": 2, "x": 0, "y": 0, "transform": int(open(state).read())}]))
 '''
 RUN = '''
 import sys; sys.path.insert(0, %r)
-from surface_tools import daemon, device
+from surface_tools import brightness, daemon, device
 profile = device.detect(["microsoft,denali-oled"])
 profile["posture"]["path"] = sys.argv[1]
 daemon.POSTURE_POLL_S = 1
+profile["backlight"] = "panel"
+brightness.FOLDER, brightness.DPMS = sys.argv[2] + "/backlight", sys.argv[2] + "/dpms"
 daemon.main(profile)
 ''' % str(ROOT)
 
@@ -48,6 +56,12 @@ class Daemon(unittest.TestCase):
         (self.dir / "omarchy-shell").write_text(f'#!/bin/sh\necho "$@" >> {self.dir}/shell.log\n')
         (self.dir / "omarchy-shell").chmod(0o755)
         (self.dir / "transform").write_text("0")
+        (self.dir / "transform.rate").write_text("120.0")
+        (self.dir / "backlight/panel").mkdir(parents=True)
+        (self.dir / "backlight/panel/max_brightness").write_text("4095")
+        self.light = self.dir / "backlight/panel/brightness"
+        self.light.write_text("2580")
+        (self.dir / "dpms").write_text("On")
         (self.dir / "posture").write_text("laptop\n")
         (self.dir / "hypr/test").mkdir(parents=True)
         self.server = socket.socket(socket.AF_UNIX)
@@ -64,7 +78,7 @@ class Daemon(unittest.TestCase):
         self.env = {**os.environ, "DBUS_SYSTEM_BUS_ADDRESS": bus.stdout.readline().strip(),
                     "PATH": f"{self.dir}:{os.environ['PATH']}", "XDG_RUNTIME_DIR": str(self.dir),
                     "XDG_STATE_HOME": str(self.dir), "HYPRLAND_INSTANCE_SIGNATURE": "test"}
-        self.process = subprocess.Popen([sys.executable, "-c", RUN, str(self.dir / "posture")],
+        self.process = subprocess.Popen([sys.executable, "-c", RUN, str(self.dir / "posture"), str(self.dir)],
                                         env=self.env, stderr=subprocess.PIPE, text=True)
         self.events, _ = self.server.accept()
         self.addCleanup(self.events.close)
@@ -138,6 +152,55 @@ class Daemon(unittest.TestCase):
         time.sleep(1.5)
         (self.dir / "posture").write_text("disconnected\n")
         self.expect(1)
+
+    def until(self, question, seconds=10):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if question():
+                return
+            time.sleep(0.05)
+        self.fail("it did not happen")
+
+    def percent(self):
+        return round(100 * int(self.light.read_text() or 0) / 4095)
+
+    def test_follows_the_light(self):
+        (self.dir / "lux").write_text("193")
+        self.start_sensor("normal")
+        self.save(auto_brightness=True)
+        time.sleep(3.5)
+        self.assertEqual(self.light.read_text(), "2580", "turning it on must change nothing")
+        (self.dir / "lux").write_text("9000")
+        self.until(lambda: self.percent() > 85)
+        # A dark screen needs no sensor; it comes back in a dark room.
+        (self.dir / "dpms").write_text("Off")
+        (self.dir / "lux").write_text("2")
+        time.sleep(2)
+        self.assertGreater(self.percent(), 85)
+        (self.dir / "dpms").write_text("On")
+        self.until(lambda: self.percent() < 35, 5)
+        self.save(auto_brightness=False)
+        time.sleep(0.5)
+        (self.dir / "lux").write_text("9000")
+        dark = self.light.read_text()
+        time.sleep(3)
+        self.assertEqual(self.light.read_text(), dark)
+
+    def test_slows_down_on_battery(self):
+        def rate():
+            return float((self.dir / "transform.rate").read_text() or 0)
+        self.start_sensor("normal")
+        self.save(battery_refresh=True)
+        time.sleep(1.5)
+        self.assertEqual(rate(), 120)
+        (self.dir / "battery").touch()
+        self.until(lambda: rate() == 60, 4)
+        (self.dir / "transform.rate").write_text("120.0")  # A reload brings Omarchy's own rate back.
+        self.events.send(b"configreloaded>>\n")
+        self.until(lambda: rate() == 60, 4)
+        (self.dir / "battery").unlink()
+        self.until(lambda: rate() == 120, 4)
+        self.assertFalse((self.dir / "surface-tools-refresh").exists())
 
     def test_idle_costs_nothing(self):
         def ticks():
