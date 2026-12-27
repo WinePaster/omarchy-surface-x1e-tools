@@ -6,7 +6,7 @@ import qs.Commons as Commons
 import qs.Ui
 
 // Beside Omarchy's lock screen, once "surface-tools face lock on" lets a face open it: says from when
-// on a face may do so, and shows above the password what the camera sees.
+// on a face may do so, and shows above the password how the look at it goes.
 Item {
   id: root
 
@@ -25,9 +25,34 @@ Item {
   // from the first touch after 2 quiet seconds, or after 10 seconds. Omarchy turns the screen off after
   // 5 quiet ones, and stops asking for a face until somebody touches the machine.
   onWatchingChanged: {
-    if (root.watching) root.tell('rm -f face-strangers face-state; echo $(($(date +%s) + 10)) > face-from')
-    else root.tell("rm -f face-from face-strangers face-state")
+    if (root.watching) {
+      root.tell('rm -f face-strangers face-state; echo $(($(date +%s) + 10)) > face-from')
+      linger.stop()
+      hold.stop()
+      root.shown = "wait"
+    } else {
+      root.tell("rm -f face-from face-strangers")
+      // The logo comes together as the lock goes, and the rest plays over the desktop: nobody waits for it.
+      root.take()
+      if (root.shown === "yes") linger.restart()
+      else root.shown = ""
+    }
   }
+
+  // What is shown: the last word of the client, but a stranger is told so for a moment before the next look.
+  property string shown: ""
+  onSaidChanged: root.take()
+  function take() {
+    if (root.said === "yes" && root.shown !== "") {
+      hold.stop()
+      root.shown = "yes"
+    } else if (root.watching && root.said !== "" && root.said !== "yes" && !hold.running) {
+      root.shown = root.said
+      if (root.said === "stranger") hold.restart()
+    }
+  }
+  Timer { id: hold; interval: 1100; onTriggered: root.take() }
+  Timer { id: linger; interval: 1500; onTriggered: root.shown = "" }
   function tell(command) {
     Quickshell.execDetached(["sh", "-c", 'umask 077; mkdir -p "$1" && cd "$1" && ' + command, "sh", root.folder])
   }
@@ -40,17 +65,9 @@ Item {
 
   PanelWindow {
     id: window
-    readonly property string text: ["looking", "none"].indexOf(root.said) >= 0 ? strings.t("face.lock.looking")
-      : root.said === "stranger" ? strings.t("face.lock.stranger")
-      : root.said === "limit" ? strings.t("face.lock.limit")
-      : root.said === "failed" ? strings.t("face.lock.failed") : ""
-    visible: root.watching && text !== ""
+    visible: root.shown !== ""
     screen: root.screen
-    anchors.top: true
-    // Above the password, which is in the middle of the screen: the on-screen keyboard comes up below it.
-    margins.top: root.screen ? Math.round(root.screen.height / 2 - 34 - 24 - implicitHeight) : 0
-    implicitWidth: label.implicitWidth + Style.space(32)
-    implicitHeight: label.implicitHeight + Style.space(16)
+    anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     mask: Region {}
@@ -59,17 +76,17 @@ Item {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-    Rectangle {
+    FaceScene {
       anchors.fill: parent
-      radius: Math.min(height / 2, Style.cornerRadius)
-      color: Commons.Color.lock.background
-      PlainText {
-        id: label
-        anchors.centerIn: parent
-        text: window.text
-        color: root.said === "looking" || root.said === "none" ? Commons.Color.lock.text : Commons.Color.lock.textError
-        font.pixelSize: Style.font.heading
-      }
+      mood: root.shown === "yes" ? "yes"
+        : root.shown === "looking" || root.shown === "none" ? "look"
+        : root.shown === "stranger" || root.shown === "limit" || root.shown === "failed" ? "no" : "rest"
+      words: root.shown === "wait" ? strings.t("face.lock.wait")
+        : root.shown === "looking" || root.shown === "none" ? strings.t("face.lock.looking")
+        : root.shown === "stranger" ? strings.t("face.lock.stranger")
+        : root.shown === "limit" ? strings.t("face.lock.limit")
+        : root.shown === "failed" ? strings.t("face.lock.failed") : ""
+      onDone: if (!root.watching) root.shown = ""
     }
   }
 }

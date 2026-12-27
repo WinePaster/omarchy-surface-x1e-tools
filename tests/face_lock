@@ -10,10 +10,10 @@ if [[ ${1:-} != --inside ]]; then
   trap 'rm -rf "$home"' EXIT
   make -s -C "$here/face" OUT="$home/engine" test || exit 1
   parent=$WAYLAND_DISPLAY; [[ $parent == /* ]] || parent=$XDG_RUNTIME_DIR/$parent
-  printf '#!/bin/bash\nexec env -i HOME=%q USER=%q XDG_RUNTIME_DIR=%q PATH=%q LANG=zh_TW.UTF-8 PARENT=%q OUT=%q XDG_CURRENT_DESKTOP=Hyprland timeout -k 2 60 dbus-run-session -- %q --inside > %q 2>&1\n' \
+  printf '#!/bin/bash\nexec env -i HL_EXEC_RULE_TOKEN="$HL_EXEC_RULE_TOKEN" HOME=%q USER=%q XDG_RUNTIME_DIR=%q PATH=%q LANG=zh_TW.UTF-8 PARENT=%q OUT=%q XDG_CURRENT_DESKTOP=Hyprland timeout -k 2 60 dbus-run-session -- %q --inside > %q 2>&1\n' \
     "$home" "$USER" "$home" "$home/bin:$here/bin:$PATH" "$parent" "$out" "$here/tests/face_lock" "$home/log" > "$home/start"
   chmod +x "$home/start"
-  hyprctl dispatch "hl.dsp.exec_cmd('$home/start', { workspace = 'special:surface-tools-test silent', float = true, size = '1440 960', render_unfocused = true, no_initial_focus = true })" > /dev/null
+  hyprctl dispatch "hl.dsp.exec_cmd('$home/start', { workspace = '99 silent', float = true, size = '1440 960', render_unfocused = true, no_initial_focus = true })" > /dev/null
   for _ in {1..130}; do [[ -e $home/result ]] && break; sleep 0.5; done
   [[ -z ${DEBUG:-} ]] || cat "$home/log" "$home/shell.log"
   [[ -s $home/result ]] || { tail -40 "$home/log"; echo "FAIL: it did not finish"; exit 1; }
@@ -26,7 +26,7 @@ fi
 trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; [[ -e $HOME/result ]] || touch "$HOME/result"' EXIT
 export OMARCHY_PATH=/usr/share/omarchy
 cat > "$HOME/hyprland.lua" <<'LUA'
-hl.config({ misc = { disable_hyprland_logo = true }, animations = { enabled = false }, xwayland = { enabled = false } })
+hl.config({ misc = { disable_hyprland_logo = true }, animations = { enabled = true }, xwayland = { enabled = false } })
 hl.monitor({ output = "", mode = "1440x960", position = "0x0", scale = 1 })
 LUA
 WAYLAND_DISPLAY=$PARENT Hyprland --config "$HOME/hyprland.lua" > "$HOME/hyprland.log" 2>&1 &
@@ -55,13 +55,13 @@ sed "s|/usr/local/lib/surface-tools/face/surface-tools-face ask|$HOME/bin/ask|; 
 printf 'auth required pam_permit.so\naccount required pam_permit.so\n' > "$HOME/pam/omarchy-lock-password"
 echo yes > "$HOME/answer"
 python3 - "$HOME" <<'PY' &
-import socket, sys
+import socket, sys, time
 home = sys.argv[1]
 server = socket.socket(socket.AF_UNIX); server.bind(home + "/face.sock"); server.listen(4)
 while True:
     client, _ = server.accept()
     with open(home + "/asked", "a") as asked: asked.write("x")
-    client.sendall(open(home + "/answer").read().encode()); client.close()
+    time.sleep(0.4); client.sendall(open(home + "/answer").read().encode()); client.close()
 PY
 
 config=$HOME/shell
@@ -109,10 +109,10 @@ python3 -c "import sys; sys.path.insert(0, '$here'); from surface_tools import r
 
 # A real key, since only that ends the quiet.
 press() { wtype -k Shift_L; }
-ask lock; sleep 3.5
+ask lock; sleep 3.5; grim "$OUT/face-wait.png"
 check "locked, and it knows of the face" "$(ask state)" "locked=true secure=true face=true paused=false broken=false"
 check "whoever just locked it stays locked out" "$(ask locked) $(asked)" "true 0"
-press; sleep 1.5
+press; for i in {01..16}; do sleep 0.04; grim "$OUT/face-open-$i.png"; done; sleep 1
 check "a touch after 2 quiet seconds and the face open it" "$(ask locked) $(asked)" "false 1"
 rm -f "$HOME/asked" "$HOME/calls"; ask lock; sleep 9.5
 # A pointer that crosses the window wakes the lock, as it should, and the face then opens it.
@@ -123,9 +123,8 @@ check "a touch and the face open the dark screen too" "$(ask locked) $(asked)" "
 check "nothing is left for the next time" "$(from)" none
 
 echo no > "$HOME/answer"
-ask lock; sleep 1.5; echo 0 > "$HOME/surface-tools/face-from"; sleep 1.2
+ask lock; sleep 1.5; echo 0 > "$HOME/surface-tools/face-from"; sleep 0.3; grim "$OUT/face-looking.png"; sleep 0.5; grim "$OUT/face-stranger.png"; sleep 0.4
 for _ in 1 2 3 4; do ask wake; sleep 0.4; done
-grim "$OUT/face-stranger.png"
 for _ in {1..5}; do ask wake; sleep 0.8; done
 check "five strangers, and no more are looked at" "$(cat "$HOME/surface-tools/face-strangers") $(asked)" "5 6"
 echo yes > "$HOME/answer"; ask wake; sleep 2.5

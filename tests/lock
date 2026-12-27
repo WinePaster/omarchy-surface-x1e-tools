@@ -9,10 +9,10 @@ if [[ ${1:-} != --inside ]]; then
   home=$(mktemp -d "$XDG_RUNTIME_DIR/stt.XXXX")  # A socket path must be short.
   trap 'rm -rf "$home"' EXIT
   parent=$WAYLAND_DISPLAY; [[ $parent == /* ]] || parent=$XDG_RUNTIME_DIR/$parent
-  printf '#!/bin/bash\nexec env -i HOME=%q XDG_RUNTIME_DIR=%q PATH=%q LANG=C.UTF-8 PARENT=%q OUT=%q XDG_CURRENT_DESKTOP=Hyprland timeout -k 2 50 dbus-run-session -- %q --inside > %q 2>&1\n' \
+  printf '#!/bin/bash\nexec env -i HL_EXEC_RULE_TOKEN="$HL_EXEC_RULE_TOKEN" HOME=%q XDG_RUNTIME_DIR=%q PATH=%q LANG=C.UTF-8 PARENT=%q OUT=%q XDG_CURRENT_DESKTOP=Hyprland timeout -k 2 50 dbus-run-session -- %q --inside > %q 2>&1\n' \
     "$home" "$home" "$here/bin:$PATH" "$parent" "$out" "$here/tests/lock" "$home/log" > "$home/start"
   chmod +x "$home/start"
-  hyprctl dispatch "hl.dsp.exec_cmd('$home/start', { workspace = 'special:surface-tools-test silent', float = true, size = '1440 960', render_unfocused = true, no_initial_focus = true })" > /dev/null
+  hyprctl dispatch "hl.dsp.exec_cmd('$home/start', { workspace = '99 silent', float = true, size = '1440 960', render_unfocused = true, no_initial_focus = true })" > /dev/null
   for _ in {1..100}; do [[ -e $home/result ]] && break; sleep 0.5; done
   [[ -s $home/result ]] || { tail -40 "$home/log"; echo "FAIL: it did not finish"; exit 1; }
   sleep 1

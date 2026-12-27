@@ -262,6 +262,7 @@
   "face.error.password": "No password was entered, so nothing was started.",
   "face.error.failed": "Something went wrong, and the camera is off.",
   "face.error.user": "It is not clear which user this is for.",
+  "face.lock.wait": "Touch the machine and look at the camera",
   "face.lock.looking": "Look at the camera, or type your password",
   "face.lock.stranger": "Not recognised. Look again, or type your password",
   "face.lock.limit": "Too many faces. Type your password",

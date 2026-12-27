@@ -157,6 +157,10 @@ seconds after locking, since whoever locks it still sits before it; the plugin (
 the bar only the password works. After five strangers it takes the password too. Faces are found whichever way up the
 machine is held.
 
+Above the password the logo of Omarchy's screensaver (`~/.config/omarchy/branding/screensaver.txt`) shows how the look goes
+(`FaceScene.qml`). The unlocking plays over the desktop, so nobody waits for it, and it stands still where Hyprland's
+animations are off.
+
 ## Tests
 
 ```bash

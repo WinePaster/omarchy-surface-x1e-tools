@@ -61,9 +61,9 @@ class Face(unittest.TestCase):
     def test_the_lock_screen_has_words_for_each_state(self):
         source = (ROOT / "face/main.cpp").read_text()
         said = set(re.findall(r'"(\w+)"', " ".join(re.findall(r'"/face-state", (.*)\);', source))))
-        self.assertEqual({"limit", "wait", "looking", "stranger", "none", "failed"}, said)
+        self.assertEqual({"limit", "wait", "looking", "stranger", "none", "failed", "yes"}, said)
         shown = (ROOT / "plugin/FaceLock.qml").read_text()
-        for state in said - {"wait"}:
+        for state in said:
             self.assertIn(f'"{state}"', shown)
 
     def test_what_is_installed_fits_together(self):

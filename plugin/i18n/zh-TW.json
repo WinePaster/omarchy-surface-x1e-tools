@@ -262,6 +262,7 @@
   "face.error.password": "沒有輸入密碼，所以沒有開始。",
   "face.error.failed": "發生問題，鏡頭已關閉。",
   "face.error.user": "不知道是哪個使用者。",
+  "face.lock.wait": "碰一下電腦，看著鏡頭",
   "face.lock.looking": "看著鏡頭，或輸入密碼",
   "face.lock.stranger": "認不出你，請再看一次或輸入密碼",
   "face.lock.limit": "臉部試太多次了，請輸入密碼",

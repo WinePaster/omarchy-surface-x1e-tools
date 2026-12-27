@@ -439,7 +439,10 @@ int ask() {
         char part[128];
         for (ssize_t got; (got = read(fd, part, sizeof part)) > 0 && answer.size() < 256;) answer.append(part, got);
     }
-    if (answer == "yes\n") return 0;
+    if (answer == "yes\n") {
+        put(folder + "/face-state", "yes");
+        return 0;
+    }
     if (answer == "no\n") put(folder + "/face-strangers", std::to_string(++strangers));
     bool known = answer == "no\n" || answer == "none\n";
     put(folder + "/face-state", strangers >= STRANGERS ? "limit" : answer == "no\n" ? "stranger" : known ? "none" : "failed");
