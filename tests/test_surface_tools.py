@@ -124,7 +124,7 @@ class Settings(unittest.TestCase):
                 self.assertEqual(system.Settings(path).load(), system.Settings.DEFAULTS)
             system.Settings(path).save(locked=1)
             system.Settings(path).save(tablet="on")
-            self.assertEqual(system.Settings(path).load(), {"locked": 1, "tablet": "on"})
+            self.assertEqual(system.Settings(path).load(), {**system.Settings.DEFAULTS, "locked": 1, "tablet": "on"})
 
 
 class Strings(unittest.TestCase):
