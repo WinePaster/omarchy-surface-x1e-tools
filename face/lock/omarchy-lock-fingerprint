@@ -1,0 +1,6 @@
+#%PAM-1.0
+# Written by surface-tools face lock on. Omarchy's lock screen has a second way in beside the password,
+# meant for a fingerprint; here it is a face. It asks a service that runs as root, which answers yes or no.
+auth       [success=done default=ignore]  pam_exec.so quiet stdout /usr/local/lib/surface-tools/face/surface-tools-face ask
+auth       required                    pam_deny.so
+account    include                     system-local-login

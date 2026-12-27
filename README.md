@@ -35,6 +35,8 @@ surface-tools fix apply # asks for your password
 | `dictation again`, `history`, `import` | Pastes the last text again; prints them all; takes over Superwhisper's records |
 | `dictation transcribe FILE` | Prints the text of a sound or video file |
 | `dictation words` | Opens the file of names and terms in the editor |
+| `face install\|enroll\|test\|remove` | Learns your face with the infrared camera and tries whether it knows you |
+| `face lock on\|off` | Lets your face open the lock screen |
 | `pair pen\|keyboard\|forget-pen` | Runs Omarchy's own pairing tools |
 | `power limit on\|off\|once`, `power profile NAME` | Charge limit and power profile |
 
@@ -114,6 +116,44 @@ the two programs in `dictation.py`.
 The power key and the system menu are set in your own files, `~/.config/hypr/bindings.lua` and
 `~/.config/omarchy/extensions/omarchy-menu.jsonc`, which the installer leaves alone.
 
+## Face recognition
+
+```bash
+surface-tools face install   # builds the engine, asks for your password
+surface-tools face enroll    # opens a window that tells you what to do
+```
+
+`face enroll` keeps 20 samples of the
+face from a few sides, and up to three looks, such as with and without glasses. They are lists of numbers, not
+pictures, in `/var/lib/surface-tools/face`, which only root can read; they are not encrypted beyond the disk's own
+encryption.
+
+The engine (`face/`, C++) runs as root, because the infrared light and the saved faces are root's, and the window
+(`surface_tools/face_window.py`) gets only pictures to show. It uses a route of its own to the infrared camera,
+and refuses when that is taken. The sensor meters the whole picture and burns out a face before a dark room, so the
+engine moves the sensor's exposure compensation until the face is right. The driver takes that only while the
+sensor streams.
+
+YuNet finds the face and SFace compares it, both in ncnn at full precision: at half precision the results
+differ from those of the published models. A face is the enrolled one from a likeness of 0.5 (SFace's authors
+use 0.363). `--numbers` prints what is measured.
+
+### The lock screen
+
+`surface-tools face lock on` lets the face open Omarchy's lock screen, `off` stops that; it is off at first. **Nobody
+has tried yet whether a photograph on paper or another person opens it.** The password always works, and is the only
+way for `sudo` and the disk.
+
+Omarchy's lock screen is not changed. It has a second way in, meant for fingerprints: `/etc/pam.d/omarchy-lock-fingerprint`,
+used when `fprintd-list` names a finger. `face lock on` writes that file and an `fprintd-list` in `/usr/local/bin`,
+so the lock screen shows a fingerprint where it means a face. It refuses where a real reader is set up. PAM asks
+`surface-tools-face@.service`, which starts for each question, looks for up to 5 seconds, and says yes or no.
+
+The camera is on only while the lock screen is lit. A face counts from 10 seconds after locking, or once the screen has
+gone dark, since whoever locks it still sits before it; the plugin (`FaceLock.qml`) keeps that time, so without the icon in
+the bar only the password works. After five strangers it takes the password too. Faces are found whichever way up the
+machine is held.
+
 ## Tests
 
 ```bash
@@ -121,6 +161,8 @@ tests/run        # everything, at the same time; the keyboard tests use a privat
 tests/lock DIR   # types on a real lock screen, in a Hyprland on a hidden workspace of this one
 tests/console DIR  # window sizes beside the keyboard, in the same way
 tests/window DIR # uses the history window in a Chrome that shows nothing
+tests/face_lock DIR    # Omarchy's lock screen with a face as its second way in, as tests/lock does it
+tests/face_window DIR  # pictures of the face window, with an engine that pretends
 tests/look DIR   # pictures of each tab and of the keyboard
 ```
 
@@ -131,4 +173,7 @@ The accelerometer rule and its mount matrix come from
 
 Dictation uses [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT),
 [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache-2.0) and
-[Silero VAD](https://github.com/snakers4/silero-vad) (MIT). None of them is in this repository.
+[Silero VAD](https://github.com/snakers4/silero-vad) (MIT).
+
+Face recognition uses [ncnn](https://github.com/Tencent/ncnn) (BSD-3-Clause) and, from the
+[OpenCV Zoo](https://github.com/opencv/opencv_zoo), YuNet (MIT) and SFace (Apache-2.0). None of all these is in this repository.

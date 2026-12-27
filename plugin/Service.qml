@@ -84,6 +84,7 @@ Item {
   Timer { id: leaving; interval: 400; onTriggered: root.shown = false }
 
   Dictation {}
+  FaceLock { locked: root.locked; screen: window.screen }
 
   ShellIpc {
     target: "surface-tools"

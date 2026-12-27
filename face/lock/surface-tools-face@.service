@@ -1,0 +1,34 @@
+[Unit]
+Description=Surface Tools: look for the user's face
+# The camera has to be off before the machine sleeps.
+Conflicts=sleep.target
+Before=sleep.target
+
+[Service]
+ExecStart=/usr/local/lib/surface-tools/face/surface-tools-face verify
+ExecStopPost=-/bin/sh -c '[ "$SERVICE_RESULT" = success ] || [ "$SERVICE_RESULT" = exit-code ] || echo 0 > /sys/class/leds/ir:flash/brightness'
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+SuccessExitStatus=1
+RuntimeMaxSec=15
+# Root, for the light and the saved faces, but without root's powers over anything else.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=char-media rw
+DeviceAllow=char-video4linux rw
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native

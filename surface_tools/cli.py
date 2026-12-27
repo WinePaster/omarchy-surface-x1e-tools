@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-from . import __version__, daemon, device, dictation, fixes, history, keyboard, listen, rotation, status, store, system, text, words
+from . import __version__, daemon, device, dictation, face, fixes, history, keyboard, listen, rotation, status, store, system, text, words
 
 I18N = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "plugin", "i18n")
 MARKS = {"ok": "\033[32m✓\033[0m", "warn": "\033[33m!\033[0m", "fail": "\033[31m✗\033[0m"}
@@ -22,6 +22,12 @@ DICTATION = {
     "transcribe": "print the text of a sound or video file", "words": "edit the names and terms to know",
     "window": "history, words and settings", "history": "print it",
     "copy": "copy the text with this number", "import": "take over Superwhisper's records", "serve": "run by systemd",
+}
+
+FACE = {
+    "install": "build the engine and get its models (64 MB)", "enroll": "show it your face; replaces the one before",
+    "test": "see whether it knows you", "lock": "on or off: let it open the lock screen; off at first", "remove": "forget your face", "status": "is it installed, and are you enrolled",
+    "uninstall": "remove the engine and every saved face",
 }
 
 
@@ -180,6 +186,28 @@ def cmd_dictation(profile, args):
     return 0
 
 
+def cmd_face(profile, args):
+    if args.action == "install":
+        face.install()
+    elif args.action == "uninstall":
+        face.install("--remove")
+    elif args.action == "status":
+        print(face.status())
+    elif not face.installed():
+        raise face.FaceError("run surface-tools face install first")
+    elif args.action == "remove":
+        face.remove()
+    elif args.action == "lock":
+        if not args.value:
+            raise face.FaceError("say on or off")
+        if args.value == "on":
+            print("Not tried yet: whether a photograph on paper, or somebody else, can open it. The password always works.")
+        face.lock(args.value)
+    else:
+        return face.main(catalog(), args.action, args.numbers)
+    return 0
+
+
 def cmd_power(profile, args):
     command = ("omarchy-powerprofiles-set", "autodetect", args.value) if args.what == "profile" \
         else ("omarchy-battery-limit", args.value)
@@ -215,6 +243,10 @@ def parser():
     command = add("dictation", cmd_dictation, "Write down and paste what you say, in Traditional Chinese")
     command.add_argument("action", metavar="action", choices=DICTATION, help="; ".join(f"{name}: {what}" for name, what in DICTATION.items()))
     command.add_argument("argument", nargs="?", help="for transcribe and copy")
+    command = add("face", cmd_face, "Enrol your face with the infrared camera, and test it")
+    command.add_argument("action", metavar="action", choices=FACE, help="; ".join(f"{name}: {what}" for name, what in FACE.items()))
+    command.add_argument("value", nargs="?", choices=["on", "off"], help="for lock")
+    command.add_argument("--numbers", action="store_true", help="for enroll and test: print what is measured in each picture")
     command = add("pair", cmd_pair, "Pair the pen or the keyboard")
     command.add_argument("what", choices=["pen", "keyboard", "forget-pen"])
     command = add("power", cmd_power, "Set the charge limit or the power profile")
@@ -232,6 +264,6 @@ def main(argv=None):
     except device.UnsupportedDevice as error:
         print(f"surface-tools: no profile for this machine ({error})", file=sys.stderr)
         return 3
-    except (text.DictationError, fixes.FixError, rotation.RotationError) as error:
+    except (text.DictationError, face.FaceError, fixes.FixError, rotation.RotationError) as error:
         print(f"surface-tools: {error}", file=sys.stderr)
         return 1

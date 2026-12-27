@@ -1,0 +1,11 @@
+[Unit]
+Description=Surface Tools: asks whether the face before the camera is the user's
+
+[Socket]
+ListenStream=/run/surface-tools-face.sock
+SocketMode=0666
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

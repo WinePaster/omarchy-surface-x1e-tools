@@ -1,0 +1,56 @@
+#!/bin/bash
+# Pictures of the face window in each state, under a sway with no screen, with an engine that only pretends.
+# Usage: tests/face_window OUTPUT_DIR
+set -euo pipefail
+here=$(realpath "$(dirname "$0")/..")
+out=$(realpath "$1")
+work=$(mktemp -d "$XDG_RUNTIME_DIR/stf.XXXX")  # A socket path must be short.
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+trap 'kill $(jobs -p) 2>/dev/null || true; wait 2>/dev/null || true; rm -rf "$work"' EXIT
+look() { # NAME ACTION STATE PRESSES
+  local work=$work/$1 socket=
+  mkdir -m 700 "$work"
+  trap 'kill $(jobs -p) 2>/dev/null || true; wait 2>/dev/null || true' EXIT
+  printf 'xwayland disable\noutput * mode 700x800\nfor_window [app_id=".*"] floating enable\n' > "$work/sway"
+  env -u WAYLAND_DISPLAY -u SWAYSOCK XDG_RUNTIME_DIR="$work" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 sway --config "$work/sway" > "$work/sway.log" 2>&1 &
+  for _ in {1..50}; do
+    socket=$(find "$work" -maxdepth 1 -name 'wayland-[0-9]*' ! -name '*.lock' | head -1)
+    [[ -n $socket ]] && break
+    sleep 0.1
+  done
+  [[ -n $socket ]] || { cat "$work/sway.log" >&2; return 1; }
+  cat > "$work/app.py" <<PY
+import sys
+sys.path.insert(0, "$here")
+from surface_tools import cli, face
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib, Gtk
+def press():
+    if $4:
+        box = Gtk.Application.get_default().get_active_window().buttons
+        box.get_last_child().emit("clicked")
+    return False
+GLib.timeout_add(600, press)
+face.main(cli.catalog(), "$2", command=("/usr/bin/python3", "-I", "$here/tests/fake_face.py", "$3"))
+PY
+  env -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY="${socket##*/}" XDG_STATE_HOME="$state" GSK_RENDERER=cairo \
+    python3 "$work/app.py" 2> "$work/$1.log" &
+  local app=$!
+  sleep 3
+  XDG_RUNTIME_DIR="$work" WAYLAND_DISPLAY="${socket##*/}" grim "$out/face-$1.png"
+  kill "$app" 2>/dev/null || true
+  wait "$app" 2>/dev/null || true
+  grep -vE '^$|dconf|session bus|portal|a11y|accessibility' "$work/$1.log" || true
+}
+
+(look intro enroll hold 0) &
+(look enroll enroll hold 1) &
+(look done enroll quick 1) &
+(look match test match 0) &
+(look stranger test stranger 0) &
+(look error test error:camera.busy 0) &
+(look refused test 126 0) &
+failed=0
+for job in $(jobs -p); do wait "$job" || failed=1; done
+exit "$failed"

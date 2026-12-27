@@ -1,0 +1,10 @@
+#!/bin/sh
+# Written by surface-tools face lock on. Omarchy's lock screen runs fprintd-list to see whether to use
+# /etc/pam.d/omarchy-lock-fingerprint. This answers for the enrolled face.
+[ -x /usr/bin/fprintd-list ] && exec /usr/bin/fprintd-list "$@"
+uid=$(id -u -- "$1" 2>/dev/null)
+if [ -n "$uid" ] && [ -e "/var/lib/surface-tools/face/$uid" ]; then
+  echo " - #0: face"
+else
+  echo "User $1 has no fingers enrolled"
+fi
