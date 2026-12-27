@@ -19,6 +19,8 @@ surface-tools fix apply # asks for your password
 
 ## Commands
 
+`surface-tools help`, or `surface-tools help COMMAND`, tells the same in the language picked in Omarchy.
+
 | Command | Does |
 |---|---|
 | `doctor` | Checks touch, pen, sensors, the keyboard switch and palm rejection |

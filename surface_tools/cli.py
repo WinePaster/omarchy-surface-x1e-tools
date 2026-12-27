@@ -10,19 +10,9 @@ from . import __version__, daemon, device, dictation, fixes, history, keyboard, 
 I18N = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "plugin", "i18n")
 MARKS = {"ok": "\033[32m✓\033[0m", "warn": "\033[33m!\033[0m", "fail": "\033[31m✗\033[0m"}
 
-DICTATION = {
-    "install": "get the speech model (1.5 GB), then like on",
-    "on": "our own service for Omarchy's dictation keys",
-    "superwhisper": "Superwhisper for those keys, its text in Traditional Chinese",
-    "off": "Superwhisper alone",
-    "start": "record", "stop": "stop, and paste the text", "toggle": "either of them",
-    "cancel": "drop the recording", "finish": "like stop, but fails when nothing is recorded",
-    "enter": "press Enter, after the text when there is a recording to end",
-    "again": "paste the last text again", "status": "idle, recording or writing",
-    "transcribe": "print the text of a sound or video file", "words": "edit the names and terms to know",
-    "window": "history, words and settings", "history": "print it",
-    "copy": "copy the text with this number", "import": "take over Superwhisper's records", "serve": "run by systemd",
-}
+DICTATION = ("start", "stop", "toggle", "enter", "cancel", "again", "status",
+             "window", "words", "history", "copy", "transcribe",
+             "install", "on", "superwhisper", "off", "import", "finish", "serve")
 
 
 def catalog():
@@ -189,43 +179,74 @@ def cmd_power(profile, args):
     return code
 
 
-def parser():
-    root = argparse.ArgumentParser(prog="surface-tools", description="Tablet, pen, power and diagnostics for the Surface Pro 11 on Omarchy.")
-    root.add_argument("--version", action="version", version=__version__)
-    commands = root.add_subparsers(dest="command", required=True)
+class Formatter(argparse.RawDescriptionHelpFormatter):
+    usage = ""
 
-    def add(name, function, summary):
-        command = commands.add_parser(name, help=summary, description=summary)
-        command.set_defaults(function=function)
+    def add_usage(self, usage, actions, groups, prefix=None):
+        # A subcommand's own name is made with an empty prefix.
+        super().add_usage(usage, actions, groups, self.usage if prefix is None else prefix)
+
+    def _format_action(self, action):
+        if isinstance(action, argparse._SubParsersAction):  # Only the commands, without a line for them all.
+            return "".join(map(self._format_action, action._get_subactions()))
+        return super()._format_action(action)
+
+
+def parser():
+    """All help is in the catalogs: help.COMMAND, and help.COMMAND.CHOICE for what follows it."""
+    strings = catalog()
+
+    def t(key):
+        return strings[f"help.{key}"]
+
+    class Translated(Formatter):
+        usage = t("usage")
+
+    class Parser(argparse.ArgumentParser):
+        def __init__(self, **options):
+            super().__init__(add_help=False, formatter_class=Translated, **options)
+            self._positionals.title, self._optionals.title = t("arguments"), t("options")
+            self.add_argument("-h", "--help", action="help", help=t("help"))
+
+    root = Parser(prog="surface-tools", description=t("about"), epilog=t("more"))
+    root.add_argument("--version", action="version", version=__version__, help=t("version"))
+    commands = root.add_subparsers(dest="command", required=True, metavar=t("command"), title=t("commands"))
+
+    def add(name, function, *choices, to=commands, key=None, dest="action"):
+        """A command, with a line of help for each of the words that may follow."""
+        key = key or name
+        command = to.add_parser(name, help=t(key), description=t(key))
+        if function:
+            command.set_defaults(function=function)
+        if choices:
+            width = max(map(len, choices)) + 2
+            command.epilog = t("choices") + "\n" + "\n".join(f"  {choice:<{width}}{t(f'{key}.{choice}')}" for choice in choices)
+            command.add_argument(dest, metavar=t("choice"), choices=choices, help=t("choice.below"))
         return command
 
-    add("doctor", cmd_doctor, "Check the hardware and say what to do about each problem")
-    command = add("status", cmd_status, "Show everything the panel shows")
-    command.add_argument("--json", action="store_true")
-    command.add_argument("section", nargs="*", choices=[*status.SECTIONS, []], help=", ".join(status.SECTIONS))
-    command = add("fix", cmd_fix, "List, show, apply or revert the fixes in /etc")
-    command.add_argument("action", choices=["list", "show", "apply", "revert"])
-    command.add_argument("name", nargs="?", help="one fix; all of them when left out")
-    command = add("rotate", cmd_rotate, "Turn and lock the screen, or follow the sensor again with auto")
-    command.add_argument("direction", choices=[*rotation.DIRECTIONS, "cw", "ccw", "lock", "auto"])
-    command = add("tablet", cmd_tablet, "Follow the keyboard (auto), or force tablet mode on or off")
-    command.add_argument("mode", choices=["auto", "on", "off"])
-    command = add("keyboard", cmd_keyboard, "Show or hide the on-screen keyboard")
-    command.add_argument("action", choices=["show", "hide", "toggle", "bridge"], help="bridge is run by the plugin")
-    command = add("dictation", cmd_dictation, "Write down and paste what you say, in Traditional Chinese")
-    command.add_argument("action", metavar="action", choices=DICTATION, help="; ".join(f"{name}: {what}" for name, what in DICTATION.items()))
-    command.add_argument("argument", nargs="?", help="for transcribe and copy")
-    command = add("pair", cmd_pair, "Pair the pen or the keyboard")
-    command.add_argument("what", choices=["pen", "keyboard", "forget-pen"])
-    command = add("power", cmd_power, "Set the charge limit or the power profile")
-    kinds = command.add_subparsers(dest="what", required=True)
-    kinds.add_parser("limit").add_argument("value", choices=["on", "off", "once"])
-    kinds.add_parser("profile").add_argument("value", choices=["power-saver", "balanced", "performance"])
-    add("daemon", lambda profile, args: daemon.main(profile), "Follow the hardware (run by systemd)")
+    add("doctor", cmd_doctor)
+    command = add("status", cmd_status)
+    command.add_argument("--json", action="store_true", help=t("status.json"))
+    command.add_argument("section", nargs="*", metavar=t("section"), choices=[*status.SECTIONS, []], help=", ".join(status.SECTIONS))
+    add("rotate", cmd_rotate, "auto", "lock", *rotation.DIRECTIONS, "cw", "ccw", dest="direction")
+    add("tablet", cmd_tablet, "auto", "on", "off", dest="mode")
+    add("keyboard", cmd_keyboard, "show", "hide", "toggle", "bridge")
+    command = add("dictation", cmd_dictation, *DICTATION)
+    command.add_argument("argument", nargs="?", metavar=t("argument"), help=t("dictation.argument"))
+    add("pair", cmd_pair, "pen", "keyboard", "forget-pen", dest="what")
+    kinds = add("power", cmd_power).add_subparsers(dest="what", required=True, metavar=t("choice"), title=t("commands"))
+    add("limit", None, "on", "off", "once", to=kinds, key="power.limit", dest="value")
+    add("profile", None, "power-saver", "balanced", "performance", to=kinds, key="power.profile", dest="value")
+    command = add("fix", cmd_fix, "list", "show", "apply", "revert")
+    command.add_argument("name", nargs="?", metavar=t("name"), help=t("fix.name"))
+    add("daemon", lambda profile, args: daemon.main(profile))
     return root
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] == "help":
+        argv = [*argv[1:], "--help"]
     args = parser().parse_args(argv)
     try:
         return args.function(device.detect(), args)
