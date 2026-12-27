@@ -18,8 +18,8 @@ DICTATION = {
     "cancel": "drop the recording", "finish": "like stop, but fails when nothing is recorded",
     "again": "paste the last text again", "status": "idle, recording or writing",
     "transcribe": "print the text of a sound or video file", "words": "edit the names and terms to know",
-    "history": "print what was dictated", "copy": "copy the text of a time that status --json gives",
-    "forget": "delete the history", "serve": "run by systemd",
+    "history": "print what was dictated, and where its sound is", "copy": "copy the text of a time that status --json gives",
+    "forget": "delete the history, text and sound", "serve": "run by systemd",
 }
 
 
@@ -152,6 +152,8 @@ def cmd_dictation(profile, args):
     elif action == "history":
         for entry in listen.history():
             print(time.strftime("%Y-%m-%d %H:%M", time.localtime(entry["time"])), entry["text"], sep="  ")
+            if os.path.exists(listen.sound_file(entry["time"])):
+                print(f"{'':16}  {listen.sound_file(entry['time'])}")
     elif action == "copy":
         entries = [entry for entry in listen.history() if str(entry["time"]) == args.argument]
         if not entries:

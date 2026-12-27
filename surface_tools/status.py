@@ -91,6 +91,7 @@ def dictated():
     return {
         "installed": listen.installed(),
         "backend": dictation.backend(),
+        "superwhisper": dictation.superwhisper_installed(),
         "state": answer["status"] if answer else "off",
         "recent": [{"time": entry["time"], "text": entry["text"][:200]} for entry in listen.history()[:-4:-1]],
     }

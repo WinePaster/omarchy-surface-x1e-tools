@@ -87,9 +87,10 @@ listens along: silence never reaches the model, which would make words up, and a
 written down part by part at its pauses, so only the last part is left to wait for.
 
 `~/.config/surface-tools/words.txt` lists names and terms, one a line; `heard => meant` replaces what is
-still wrong. The last 500 texts, not the sound, are kept in `~/.local/state/surface-tools/dictations.jsonl`.
+still wrong. The last 5000 dictations are kept in `~/.local/state/surface-tools`, the text in
+`dictations.jsonl` and the sound in `sound/` (FLAC, about 1 MB a minute); `dictation forget` deletes both.
 
-`surface-tools dictation superwhisper` goes back to Superwhisper, as does the Dictation tab of the card. It
+Where Superwhisper is installed, `surface-tools dictation superwhisper` goes back to it, as does the Dictation tab of the card. It
 writes Chinese in Simplified, so its own pasting is turned off and `surface-tools.service` converts and
 pastes each text; `dictation off` leaves it alone altogether.
 

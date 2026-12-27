@@ -17,6 +17,7 @@ import os
 import queue
 import re
 import select
+import shutil
 import socket
 import subprocess
 import sys
@@ -36,7 +37,7 @@ TAIL_S = 0.15               # still on its way from the microphone when the key 
 LONGEST_S = 600
 QUIET_DB, LOUD_DB = -62, -42  # Between pauses and speech, at the volume this microphone is used at.
 LEVEL_S = 0.05
-HISTORY = 500
+HISTORY = 5000              # dictations kept, text and sound; about 0.15 MB each
 
 SHARE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "surface-tools")
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "surface-tools")
@@ -190,6 +191,7 @@ class Recording(threading.Thread):
         self.cancelled = False
         self.failed = False
         self.texts = []
+        self.sound = array.array("f")
         self.seconds = 0.0
         self.ended_at = None
 
@@ -228,6 +230,7 @@ class Recording(threading.Thread):
             whole = len(rest) - len(rest) % 4
             samples, rest = samples_from(rest[:whole]), rest[whole:]
             self.seconds += len(samples) / RATE
+            self.sound.extend(samples)
             if time.monotonic() - told >= LEVEL_S:
                 told = time.monotonic()
                 self.service.tell(level=loudness(samples))
@@ -413,10 +416,13 @@ class Service:
         if not text:
             self.show("failed" if recording.failed else "nothing")
             return
-        remember(text, recording.seconds)
-        self.paste(text)
-        self.show("closed")
-        waited = time.monotonic() - (recording.ended_at or time.monotonic())
+        entry = remember(text, recording.seconds)
+        try:
+            self.paste(text)
+            self.show("closed")
+            waited = time.monotonic() - (recording.ended_at or time.monotonic())
+        finally:
+            keep_sound(recording.sound, entry["time"])  # Last, for nobody waits for it.
         # Never the text itself: the journal is not the place for it.
         print(f"{recording.seconds:.1f} s spoken, {len(text)} characters, pasted {waited:.2f} s after the end", flush=True)
 
@@ -434,18 +440,40 @@ def history(path=None):
     return entries
 
 
+def sound_file(when):
+    return f"{STATE}/sound/{time.strftime('%Y%m%d-%H%M%S', time.localtime(when))}.flac"
+
+
+def keep_sound(sound, when):
+    path = sound_file(when)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-sample_fmt", "s16", path],
+                   input=sound.tobytes(), check=True, timeout=60)
+
+
 def remember(text, seconds):
-    entries = [*history(), {"time": int(time.time()), "seconds": round(seconds, 1), "text": text}][-HISTORY:]
+    """Keeps the text, and returns its entry; its time also names the sound."""
+    entries = history()
+    # Each needs a time of its own.
+    when = max(int(time.time()), entries[-1]["time"] + 1 if entries else 0)
+    entries.append({"time": when, "seconds": round(seconds, 1), "text": text})
+    for old in entries[:-HISTORY]:
+        if os.path.exists(sound_file(old["time"])):
+            os.unlink(sound_file(old["time"]))
+    entries = entries[-HISTORY:]
     os.makedirs(STATE, exist_ok=True)
     path = f"{STATE}/dictations.jsonl"
     with open(os.open(f"{path}.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as handle:
         handle.writelines(json.dumps(entry, ensure_ascii=False) + "\n" for entry in entries)
     os.replace(f"{path}.new", path)
+    return entries[-1]
 
 
 def forget():
     if os.path.exists(f"{STATE}/dictations.jsonl"):
         os.unlink(f"{STATE}/dictations.jsonl")
+    shutil.rmtree(f"{STATE}/sound", ignore_errors=True)
 
 
 # Both ends of the socket

@@ -150,6 +150,10 @@ class Dictating(unittest.TestCase):
         self.assertEqual(self.shown, ["listening", "writing", "closed"])
         self.assertEqual([entry["text"] for entry in listen.history()], ["聽40"])
         self.assertEqual(os.stat(f"{listen.STATE}/dictations.jsonl").st_mode & 0o777, 0o600)
+        kept = listen.sound_file(listen.history()[0]["time"])
+        self.assertEqual(os.stat(kept).st_mode & 0o777, 0o600)
+        again = subprocess.run(["ffmpeg", "-v", "error", "-i", kept, "-f", "f32le", "-"], capture_output=True, check=True).stdout
+        self.assertGreaterEqual(len(again), len(sound((1, 40), (0, 10))) * 4)
         self.service.answer("again")
         self.assertEqual(self.pasted, ["聽40"] * 2)
 
@@ -159,6 +163,7 @@ class Dictating(unittest.TestCase):
         self.service.answer("cancel")
         self.until(lambda: self.service.status() == "idle")
         self.assertEqual((self.pasted, listen.history(), self.shown[-1]), ([], [], "closed"))
+        self.assertFalse(os.path.exists(f"{listen.STATE}/sound"))
         self.assertFalse(self.service.answer("again")["ok"])
 
     def test_silence(self):
@@ -245,13 +250,17 @@ class Dictating(unittest.TestCase):
         self.until(lambda: self.service.status() == "idle")
         self.assertEqual(self.shown[-1], "failed")
         self.assertEqual(len(listen.history()), 1)
+        self.assertTrue(os.path.exists(listen.sound_file(listen.history()[0]["time"])))
 
     def test_history_is_bounded_and_can_be_forgotten(self):
         with mock.patch.object(listen, "HISTORY", 2):
             for word in "一二三":
-                listen.remember(word, 1)
+                listen.keep_sound(sound((1, 9)), listen.remember(word, 1)["time"])
         self.assertEqual([entry["text"] for entry in listen.history()], ["二", "三"])
+        self.assertEqual(sorted(os.listdir(f"{listen.STATE}/sound")),
+                         [os.path.basename(listen.sound_file(entry["time"])) for entry in listen.history()])
         listen.forget()
+        self.assertFalse(os.path.exists(f"{listen.STATE}/sound"))
         listen.forget()
         self.assertEqual(listen.history(), [])
 
@@ -318,6 +327,7 @@ class Text(unittest.TestCase):
             return 0, '{"config": {"autoPasteEnabled": false}}', ""
         with mock.patch.object(system, "run", run), mock.patch.object(listen, "installed", return_value=True), \
                 mock.patch.object(listen, "ask", return_value={"ok": True}), \
+                mock.patch.object(dictation, "superwhisper_installed", return_value=True), \
                 mock.patch.object(dictation, "backend", return_value="surface-tools"):
             dictation.use_superwhisper(convert=True)
             dictation.use_own()
@@ -330,10 +340,13 @@ class Text(unittest.TestCase):
         self.assertLess(calls.index("omarchy-dictation-use surface-tools"),
                         calls.index("systemctl --user disable --now superwhisper.service"))
 
-    def test_nothing_changes_without_the_model(self):
-        with mock.patch.object(listen, "installed", return_value=False), mock.patch.object(system, "run") as run:
+    def test_nothing_changes_for_what_is_not_installed(self):
+        with mock.patch.object(listen, "installed", return_value=False), mock.patch.object(system, "run") as run, \
+                mock.patch.object(dictation, "superwhisper_installed", return_value=False):
             with self.assertRaises(text.DictationError):
                 dictation.use_own()
+            with self.assertRaises(text.DictationError):
+                dictation.use_superwhisper(convert=True)
             run.assert_not_called()
 
     def test_the_power_key_gets_its_menu_when_nothing_records(self):

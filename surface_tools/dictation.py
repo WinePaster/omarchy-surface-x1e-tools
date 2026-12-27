@@ -6,6 +6,7 @@ and pastes it. The functions named superwhisper_* are all that knows about Super
 """
 import json
 import os
+import shutil
 import subprocess
 import time
 
@@ -13,6 +14,10 @@ from . import listen, system
 from .text import DictationError, paste, traditional
 
 UNIT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "systemd", "surface-tools-dictation.service")
+
+
+def superwhisper_installed():
+    return shutil.which("superwhisper") is not None
 
 
 def superwhisper_file():
@@ -84,6 +89,8 @@ def use_own():
 
 def use_superwhisper(convert):
     """Superwhisper again, its text converted by us or left alone."""
+    if not superwhisper_installed():
+        raise DictationError("Superwhisper is not installed")
     service("enable", "superwhisper.service")
     superwhisper_pastes(not convert)
     if backend() != "superwhisper":

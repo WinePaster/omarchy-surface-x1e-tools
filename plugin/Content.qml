@@ -342,13 +342,24 @@ Item {
         TouchButton {
           width: (wordButtons.width - wordButtons.spacing) / 2
           visible: root.dictation.recent.length > 0
-          text: strings.t("dictation.forget")
-          onClicked: root.act(["dictation", "forget"])
+          // Text and sound are gone for good, so it takes a second tap.
+          text: strings.t(sure.running ? "dictation.forgetSure" : "dictation.forget")
+          selected: sure.running
+          onClicked: {
+            if (sure.running) { sure.stop(); root.act(["dictation", "forget"]) }
+            else sure.start()
+          }
+          Timer { id: sure; interval: 4000 }
         }
       }
-      PanelSectionHeader { text: strings.t("dictation.engine"); foreground: Commons.Color.popups.text }
+      PanelSectionHeader {
+        visible: engines.visible
+        text: strings.t("dictation.engine")
+        foreground: Commons.Color.popups.text
+      }
       Row {
         id: engines
+        visible: root.dictation.superwhisper === true
         width: parent.width
         spacing: Style.space(6)
         Repeater {

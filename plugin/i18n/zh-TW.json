@@ -67,6 +67,7 @@
   "dictation.none": "還沒有紀錄",
   "dictation.words": "編輯詞彙",
   "dictation.forget": "清除紀錄",
+  "dictation.forgetSure": "再點一次，文字和聲音都會刪除",
   "dictation.engine": "聽寫程式",
   "dictation.missing": "語音模型尚未安裝，請執行 scripts/install-dictation.sh。",
   "dictation.listening": "聆聽中…",

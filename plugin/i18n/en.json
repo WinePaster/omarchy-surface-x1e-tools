@@ -67,6 +67,7 @@
   "dictation.none": "Nothing yet",
   "dictation.words": "Edit words",
   "dictation.forget": "Clear history",
+  "dictation.forgetSure": "Tap again: text and sound",
   "dictation.engine": "Dictation program",
   "dictation.missing": "The speech model is not installed. Run scripts/install-dictation.sh.",
   "dictation.listening": "Listening…",
