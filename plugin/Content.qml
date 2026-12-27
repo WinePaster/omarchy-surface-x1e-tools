@@ -170,6 +170,8 @@ Item {
       PanelSectionHeader { text: strings.t("pairing.pen"); foreground: Commons.Color.popups.text }
       PlainText {
         visible: root.pairing.pens.length === 0
+        width: parent.width
+        wrapMode: Text.WordWrap
         text: strings.t("pairing.noPen")
         opacity: 0.7
       }
@@ -199,6 +201,10 @@ Item {
         }
       }
       PanelSectionHeader { text: strings.t("pairing.keyboard"); foreground: Commons.Color.popups.text }
+      InfoRow {
+        label: strings.t("pairing.contacts")
+        value: root.info ? strings.t(root.pairing.attached ? "pairing.attached" : "pairing.detached") : "–"
+      }
       PlainText {
         visible: root.pairing.keyboards.length === 0
         width: parent.width
@@ -327,30 +333,14 @@ Item {
             text: entry.modelData.text
             opacity: tap.pressed ? 0.5 : 1
           }
-          TapHandler { id: tap; onTapped: root.act(["dictation", "copy", String(entry.modelData.time)]) }
+          TapHandler { id: tap; onTapped: root.act(["dictation", "copy", String(entry.modelData.id)]) }
         }
       }
-      Row {
-        id: wordButtons
+      TouchButton {
         width: parent.width
-        spacing: Style.space(6)
-        TouchButton {
-          width: (wordButtons.width - wordButtons.spacing) / 2
-          text: strings.t("dictation.words")
-          onClicked: root.dismissed("surface-tools dictation words")
-        }
-        TouchButton {
-          width: (wordButtons.width - wordButtons.spacing) / 2
-          visible: root.dictation.recent.length > 0
-          // Text and sound are gone for good, so it takes a second tap.
-          text: strings.t(sure.running ? "dictation.forgetSure" : "dictation.forget")
-          selected: sure.running
-          onClicked: {
-            if (sure.running) { sure.stop(); root.act(["dictation", "forget"]) }
-            else sure.start()
-          }
-          Timer { id: sure; interval: 4000 }
-        }
+        iconText: "󰒓"
+        text: strings.t("dictation.window")
+        onClicked: root.dismissed("surface-tools dictation window")
       }
       PanelSectionHeader {
         visible: engines.visible

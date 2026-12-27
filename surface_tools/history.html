@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Surface Tools</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+:root {
+  --line: color-mix(in srgb, var(--foreground) 16%, var(--background));
+  --soft: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  --dim: color-mix(in srgb, var(--foreground) 65%, var(--background));
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--background); color: var(--foreground); font: 16px/1.6 system-ui, "Noto Sans CJK TC", sans-serif; }
+button, input, textarea { font: inherit; color: inherit; }
+button { min-height: 40px; padding: 0 14px; background: none; border: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--soft); }
+button.main { border-color: var(--accent); }
+button.danger { color: var(--red); }
+button:disabled { opacity: .5; cursor: default; }
+input, textarea { background: var(--soft); border: 1px solid var(--line); padding: 7px 10px; min-width: 0; }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dim { color: var(--dim); font-size: 14px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+header { position: sticky; top: 0; z-index: 1; background: var(--background); border-bottom: 1px solid var(--line); }
+header > div, header > nav, main { max-width: 880px; margin: 0 auto; padding: 12px 16px; }
+#search { flex: 1 1 200px; }
+h2 { font-size: 14px; font-weight: 600; color: var(--dim); margin: 24px 0 4px; }
+article { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+article > div { flex: 1; min-width: 0; }
+article p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+article textarea { width: 100%; field-sizing: content; min-height: 60px; margin-bottom: 8px; resize: vertical; }
+article .row button { min-height: 36px; padding: 0 12px; font-size: 14px; }
+article .meta { margin-right: auto; }
+#tabs { gap: 0; padding-top: 4px; padding-bottom: 0; }
+#tabs button { min-height: 44px; border: 0; border-bottom: 2px solid transparent; color: var(--dim); }
+#tabs button[aria-selected=true] { border-color: var(--accent); color: inherit; font-weight: 600; }
+form.row { margin: 12px 0; }
+form input { flex: 1 1 140px; }
+section h2 { color: inherit; font-size: 16px; margin-bottom: 0; }
+#settings label { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 16px 0 0; max-width: 480px; }
+#settings input[type=number] { width: 110px; }
+#settings hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
+.word { align-items: center; padding: 6px 0; }
+.word > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.word > input { flex: 1; }
+.word button { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.original { color: var(--dim); font-size: 14px; }
+.rule { background: var(--soft); padding: 10px 12px; margin-top: 8px; }
+.rule input { background: var(--background); flex: 1 1 120px; }
+audio { width: 100%; height: 40px; margin-top: 8px; }
+#empty { text-align: center; padding: 64px 0; }
+footer { position: sticky; bottom: 0; background: var(--background); border-top: 1px solid var(--line); }
+footer .row { max-width: 880px; margin: 0 auto; padding: 8px 16px; justify-content: center; }
+footer button { min-width: 40px; padding: 0 8px; }
+footer button[aria-current] { border-color: var(--accent); background: var(--soft); opacity: 1; }
+dialog { width: min(480px, calc(100vw - 32px)); background: var(--background); color: inherit; border: 1px solid var(--accent); padding: 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog .end { justify-content: flex-end; margin-top: 20px; }
+#note { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 10px 16px; background: var(--background); border: 1px solid var(--accent); z-index: 2; }
+</style>
+</head>
+<body>
+<header>
+  <nav class="row" id="tabs" role="tablist">
+    <button role="tab" data-tab="history" data-text="tabHistory"></button>
+    <button role="tab" data-tab="words" data-text="tabWords"></button>
+    <button role="tab" data-tab="settings" data-text="tabSettings"></button>
+  </nav>
+  <div class="row" id="tools">
+    <input type="search" id="search" data-placeholder="search">
+    <button id="pick" data-text="select"></button>
+    <button id="import" data-text="import"></button>
+    <input type="file" id="file" accept="audio/*,video/*" multiple hidden>
+  </div>
+  <div class="row" id="picking" hidden>
+    <span id="picked" class="meta"></span>
+    <button id="all" data-text="all"></button>
+    <button id="remove" class="danger" data-text="delete"></button>
+    <button id="stop" data-text="done"></button>
+  </div>
+</header>
+<main id="history">
+  <div id="count" class="dim"></div>
+  <div id="list"></div>
+  <div id="empty" class="dim" hidden></div>
+</main>
+<footer hidden><nav class="row" id="pages"></nav></footer>
+<main id="words" hidden>
+  <section>
+    <h2 data-text="terms"></h2>
+    <div class="dim" data-text="termsHint"></div>
+    <form class="row" id="newTerm">
+      <input id="term" data-placeholder="term" autocomplete="off">
+      <button class="main" data-text="add"></button>
+    </form>
+    <div class="dim" id="many" hidden></div>
+    <div id="terms"></div>
+  </section>
+  <section style="margin-top: 40px">
+    <h2 data-text="rules"></h2>
+    <div class="dim" data-text="rulesHint"></div>
+    <form class="row" id="newRule">
+      <input id="heard" data-placeholder="heard" autocomplete="off"> → <input id="meant" data-placeholder="meant" autocomplete="off">
+      <button class="main" data-text="add"></button>
+    </form>
+    <div id="rules"></div>
+  </section>
+</main>
+<main id="settings" hidden>
+  <label><span data-text="keepSound"></span><input type="checkbox" id="keep_sound"></label>
+  <div class="dim" data-text="keepSoundHint"></div>
+  <label><span data-text="keepCount"></span><input type="number" id="keep_count" min="0" max="1000000" step="1"></label>
+  <label><span data-text="keepDays"></span><input type="number" id="keep_days" min="0" max="1000000" step="1"></label>
+  <div class="dim" data-text="forever"></div>
+  <p><button id="save" class="main" data-text="save"></button></p>
+  <hr>
+  <button id="clear" class="danger" data-text="clear"></button>
+</main>
+<dialog id="sure">
+  <div id="question"></div>
+  <div class="row end">
+    <button id="no" data-text="cancel" autofocus></button>
+    <button id="yes" class="danger" data-text="delete"></button>
+  </div>
+</dialog>
+<div id="note" role="status" hidden></div>
+<script>
+"use strict"
+const $ = id => document.getElementById(id)
+const say = (name, values = {}) => STRINGS[name].replace(/\{(\w+)\}/g, (_, key) => values[key])
+
+// Texts are only ever set as text, never as markup.
+function make(tag, properties = {}, ...children) {
+  const element = Object.assign(document.createElement(tag), properties)
+  element.append(...children)
+  return element
+}
+
+let noteTimer
+function note(text, lasting = false) {
+  $("note").textContent = text
+  $("note").hidden = false
+  clearTimeout(noteTimer)
+  if (!lasting) noteTimer = setTimeout(() => $("note").hidden = true, 3500)
+}
+
+async function call(method, path, body) {
+  const file = body instanceof Blob
+  const answer = await fetch(path, { method, body: body && !file ? JSON.stringify(body) : body })
+  const result = await answer.json()
+  if (!answer.ok) throw new Error(result.error || answer.status)
+  return result
+}
+// For what a button does: a failure is shown, and the button waits meanwhile.
+const tries = action => async event => {
+  const button = event && event.currentTarget
+  if (button) button.disabled = true
+  try { await action(event) } catch (error) { note(say("error", { why: error.message })) }
+  finally { if (button) button.disabled = false }
+}
+
+function ask(question) {
+  $("question").textContent = question
+  $("sure").showModal()
+  return new Promise(resolve => {
+    $("yes").onclick = () => { $("sure").close(); resolve(true) }
+    $("no").onclick = () => { $("sure").close(); resolve(false) }
+    $("sure").onclose = () => resolve(false)  // The Escape key.
+  })
+}
+
+// The list
+
+let tab = "history"
+let entries = [], total = 0, page = 1, pages = 1, picking = false
+const picked = new Set()
+let editing = null  // {id, element}: what is being changed must survive a refresh.
+
+function day(time) {
+  const date = new Date(time * 1000), today = new Date()
+  const days = Math.round((new Date(today).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000)
+  if (days === 0) return say("today")
+  if (days === 1) return say("yesterday")
+  return date.toLocaleDateString(document.documentElement.lang, { year: "numeric", month: "long", day: "numeric", weekday: "short" })
+}
+
+function show() {
+  const list = [], playing = document.querySelector("audio")?.closest("article")
+  let last = null
+  for (const entry of entries) {
+    const heading = day(entry.time)
+    if (heading !== last) list.push(make("h2", { textContent: heading }))
+    last = heading
+    if (editing && editing.id === entry.id) list.push(editing.element)
+    // Nor may a refresh stop the sound that is playing, unless its row is to look different.
+    else if (playing && playing.dataset.shows === looks(entry)) list.push(playing)
+    else list.push(row(entry))
+  }
+  // Moving a playing sound in the page would stop it, so touch only what differs.
+  const old = [...$("list").children]
+  if (old.length !== list.length || old.some((element, index) => element !== list[index])) {
+    const kept = new Set(list)
+    for (const element of old) if (!kept.has(element)) element.remove()
+    let at = $("list").firstChild
+    for (const element of list) {
+      if (element === at) at = at.nextSibling
+      else $("list").insertBefore(element, at)
+    }
+  }
+  $("count").textContent = total ? say("count", { n: total }) : ""
+  $("empty").hidden = total > 0
+  $("empty").textContent = say($("search").value.trim() ? "notFound" : "none")
+  bar()
+  turner()
+}
+
+// The first and last page, and those around this one.
+function turner() {
+  document.querySelector("footer").hidden = tab !== "history" || pages < 2
+  const button = (text, to, label = text) => {
+    const element = make("button", { textContent: text, ariaLabel: label, disabled: to < 1 || to > pages || to === page })
+    if (to === page) element.ariaCurrent = "page"
+    element.onclick = tries(() => turn(to))
+    return element
+  }
+  const shown = []
+  let last = 0
+  for (let number = 1; number <= pages; number++) {
+    if (number !== 1 && number !== pages && Math.abs(number - page) > 1) continue
+    if (number - last === 2) shown.push(button(String(last + 1), last + 1))
+    else if (number - last > 2) shown.push(make("span", { className: "dim", textContent: "…" }))
+    shown.push(button(String(number), number))
+    last = number
+  }
+  $("pages").replaceChildren(button("‹", page - 1, say("previous")), ...shown, button("›", page + 1, say("next")))
+}
+
+async function turn(to) {
+  editing = null
+  page = to
+  await load()
+  scrollTo(0, 0)
+}
+
+function bar() {
+  $("tools").hidden = tab !== "history" || picking
+  $("picking").hidden = tab !== "history" || !picking
+  $("picked").textContent = say("selected", { n: picked.size })
+  $("remove").disabled = !picked.size
+}
+
+const looks = entry => JSON.stringify([entry, picking])
+
+function row(entry) {
+  const time = new Date(entry.time * 1000).toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" })
+  const facts = [time, say("seconds", { n: entry.seconds })]
+  if (entry.source === "file") facts.push(say("fromFile"))
+  if (entry.source === "superwhisper") facts.push(say("fromSuperwhisper"))
+  if (entry.original !== null) facts.push(say("corrected"))
+  const buttons = make("div", { className: "row" }, make("span", { className: "dim meta", textContent: facts.join(" · ") }))
+  const content = make("div", {}, make("p", { textContent: entry.text }), buttons)
+  const article = make("article", {}, content)
+  article.dataset.id = entry.id
+  article.dataset.shows = looks(entry)
+  if (picking) {
+    const box = make("input", { type: "checkbox", checked: picked.has(entry.id), ariaLabel: entry.text.slice(0, 40) })
+    box.onchange = () => { box.checked ? picked.add(entry.id) : picked.delete(entry.id); bar() }
+    article.prepend(box)
+    content.onclick = () => box.click()
+    return article
+  }
+  const button = (name, action, className = "") => {
+    const element = make("button", { textContent: say(name), className })
+    element.onclick = tries(action)
+    buttons.append(element)
+    return element
+  }
+  if (entry.sound) button("play", event => play(entry, content, event.currentTarget))
+  button("copy", async () => { await navigator.clipboard.writeText(entry.text); note(say("copied")) })
+  button("edit", () => edit(entry))
+  button("delete", () => remove([entry.id]), "danger")
+  return article
+}
+
+function play(entry, content, button) {
+  let audio = content.querySelector("audio")
+  if (!audio) {
+    for (const other of document.querySelectorAll("audio")) { other.pause(); other.remove() }
+    audio = make("audio", { controls: true, src: `/api/dictations/${entry.id}/sound` })
+    audio.onplay = () => button.textContent = say("pause")
+    audio.onpause = () => button.textContent = say("play")
+    audio.onerror = () => note(say("error", { why: say("play") }))
+    content.append(audio)
+  }
+  audio.paused ? audio.play().catch(() => {}) : audio.pause()
+}
+
+async function remove(ids) {
+  if (!await ask(say("askDelete", { n: ids.length }))) return
+  await call("DELETE", "/api/dictations", { ids })
+  picked.clear()
+  picking = false
+  await load()
+}
+
+// Correcting
+
+function edit(entry) {
+  if (editing) close()
+  const field = make("textarea", { value: entry.text })
+  const buttons = make("div", { className: "row" })
+  const content = make("div", {}, field)
+  if (entry.original !== null) content.append(make("p", { className: "original", textContent: entry.original }))
+  content.append(buttons)
+  if (entry.sound) content.append(make("audio", { controls: true, src: `/api/dictations/${entry.id}/sound` }))
+  const save = make("button", { textContent: say("save"), className: "main" })
+  const cancel = make("button", { textContent: say("cancel") })
+  buttons.append(save, cancel)
+  if (entry.original !== null) {
+    const restore = make("button", { textContent: say("restore") })
+    restore.onclick = () => { field.value = entry.original; field.focus() }
+    buttons.append(restore)
+  }
+  const store = tries(async () => {
+    const text = field.value.trim()
+    if (!text || text === entry.text) return close()
+    const saved = await call("PATCH", `/api/dictations/${entry.id}`, { text })
+    Object.assign(entry, saved)
+    const change = text === saved.original || saved.original === null ? null : difference(saved.original, text)
+    close()
+    if (change) offerRule(entry, change)
+  })
+  save.onclick = store
+  cancel.onclick = close
+  field.onkeydown = event => {
+    if (event.isComposing) return  // Enter and Escape belong to the input method then.
+    if (event.key === "Escape") close()
+    if (event.key === "Enter" && event.ctrlKey) store()
+  }
+  const article = make("article", {}, content)
+  article.dataset.id = entry.id
+  editing = { id: entry.id, element: article }
+  show()
+  field.focus()
+}
+function close() { editing = null; show() }
+
+// The one place where two texts differ, at least two characters and whole Latin words, or null.
+function difference(before, after) {
+  const letters = text => text.replace(/[^\p{L}\p{N}]/gu, "")
+  if (letters(before) === letters(after)) return null  // Marks alone are no word to learn.
+  const a = [...before], b = [...after]
+  let start = 0, end = 0
+  while (start < Math.min(a.length, b.length) && a[start] === b[start]) start++
+  while (end < Math.min(a.length, b.length) - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  const latin = character => character !== undefined && /[A-Za-z0-9]/.test(character)
+  while (start > 0 && latin(a[start - 1]) && (latin(a[start]) || latin(b[start]))) start--
+  while (end > 0 && latin(a[a.length - end]) && (latin(a[a.length - end - 1]) || latin(b[b.length - end - 1]))) end--
+  const plain = character => character !== undefined && /[\p{L}\p{N}]/u.test(character)
+  if (a.length - end - start < 2) {
+    if (start > 0 && plain(a[start - 1])) start--
+    else if (end > 0 && plain(a[a.length - end])) end--
+  }
+  const heard = a.slice(start, a.length - end).join("").trim(), meant = b.slice(start, b.length - end).join("").trim()
+  return heard && meant && heard.length <= 40 && meant.length <= 40 ? { heard, meant } : null
+}
+
+function offerRule(entry, { heard, meant }) {
+  const article = document.querySelector(`article[data-id="${entry.id}"]`)
+  if (!article) return
+  const from = make("input", { value: heard, ariaLabel: say("heard") }), to = make("input", { value: meant, ariaLabel: say("meant") })
+  const add = make("button", { textContent: say("addRule"), className: "main" }), no = make("button", { textContent: say("cancel") })
+  const box = make("div", { className: "rule" }, make("div", { className: "dim", textContent: say("rule") }),
+    make("div", { className: "row" }, from, "→", to, add, no))
+  add.onclick = async () => {
+    if (!from.value.trim()) return from.focus()
+    try { await call("POST", "/api/words", { heard: from.value, meant: to.value }); note(say("ruleAdded")); done() }
+    catch { note(say("wordBad")) }
+  }
+  const done = () => { editing = null; box.remove() }
+  no.onclick = done
+  article.lastElementChild.append(box)
+  editing = { id: entry.id, element: article }  // Stays through a refresh, too.
+}
+
+// Reading
+
+let asked = 0
+async function load() {
+  const mine = ++asked
+  const found = await call("GET", `/api/dictations?${new URLSearchParams({ q: $("search").value, page })}`)
+  if (mine !== asked) return  // A later question was asked meanwhile.
+  ;({ entries, count: total, page, pages } = found)
+  show()
+}
+
+let typing
+$("search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => turn(1).catch(() => {}), 150) }
+$("pick").onclick = () => { editing = null; picking = true; show() }
+$("stop").onclick = () => { picking = false; picked.clear(); show() }
+$("all").onclick = () => { for (const entry of entries) picked.add(entry.id); show() }
+$("remove").onclick = tries(() => remove([...picked]))
+
+$("import").onclick = () => $("file").click()
+$("file").onchange = async () => {
+  const files = [...$("file").files]
+  $("file").value = ""
+  $("import").disabled = true
+  for (const file of files) {
+    note(say("importing", { name: file.name }), true)
+    try {
+      const { id } = await call("POST", "/api/dictations", file)
+      note(say(id === null ? "importEmpty" : "imported", { name: file.name }))
+    } catch (error) { note(say("error", { why: error.message })) }
+  }
+  $("import").disabled = false
+}
+
+// Words
+
+let changing = null  // The word being changed, as wordRow() got it.
+
+async function loadWords() {
+  const { entries: found, terms } = await call("GET", "/api/words")
+  if (changing) return  // What is being typed stays.
+  const known = found.filter(word => !word.heard)
+  $("terms").replaceChildren(...known.map(wordRow))
+  $("rules").replaceChildren(...found.filter(word => word.heard).map(wordRow))
+  $("many").hidden = known.length <= terms
+  $("many").textContent = say("termsMany", { n: terms })
+}
+
+const sendWord = async (method, body) => {
+  try { await call(method, "/api/words", body) } catch { note(say("wordBad")); return false }
+  return true
+}
+
+function wordRow(word) {
+  const text = make("span", { textContent: word.heard ? `${word.heard} → ${word.meant || "∅"}` : word.meant })
+  const change = make("button", { textContent: say("edit") }), drop = make("button", { textContent: say("delete"), className: "danger" })
+  const article = make("article", { className: "word" }, text, change, drop)
+  drop.onclick = async () => { if (await sendWord("DELETE", word)) loadWords() }
+  change.onclick = () => {
+    if (changing) changing()
+    const meant = make("input", { value: word.meant, ariaLabel: say(word.heard ? "meant" : "term") })
+    const heard = word.heard ? make("input", { value: word.heard, ariaLabel: say("heard") }) : null
+    const save = make("button", { textContent: say("save"), className: "main" }), cancel = make("button", { textContent: say("cancel") })
+    article.replaceChildren(...heard ? [heard, "→"] : [], meant, save, cancel)
+    changing = () => { changing = null; article.replaceChildren(text, change, drop) }
+    cancel.onclick = () => { changing(); loadWords() }
+    save.onclick = async () => {
+      const wanted = { heard: heard ? heard.value.trim() : "", meant: meant.value.trim() }
+      if (heard && !wanted.heard) return heard.focus()
+      if (!await sendWord("PATCH", { old: word, new: wanted })) return
+      changing = null
+      loadWords()
+    }
+    article.onkeydown = event => {
+      if (event.isComposing || !changing || event.target.tagName !== "INPUT") return
+      if (event.key === "Enter") save.click()
+      if (event.key === "Escape") cancel.click()
+    }
+    ;(heard || meant).focus()
+  }
+  return article
+}
+
+$("newTerm").onsubmit = async event => {
+  event.preventDefault()
+  if (!$("term").value.trim() || !await sendWord("POST", { heard: "", meant: $("term").value })) return
+  $("term").value = ""
+  loadWords()
+}
+$("newRule").onsubmit = async event => {
+  event.preventDefault()
+  if (!$("heard").value.trim() || !await sendWord("POST", { heard: $("heard").value, meant: $("meant").value })) return
+  $("heard").value = $("meant").value = ""
+  $("heard").focus()
+  loadWords()
+}
+
+// Settings
+
+async function loadSettings() {
+  const now = await call("GET", "/api/settings")
+  $("keep_sound").checked = !!now.keep_sound
+  $("keep_count").value = now.keep_count
+  $("keep_days").value = now.keep_days
+}
+$("save").onclick = tries(async () => {
+  if (!$("keep_count").reportValidity() || !$("keep_days").reportValidity()) return
+  const wanted = { keep_sound: +$("keep_sound").checked, keep_count: +$("keep_count").value, keep_days: +$("keep_days").value }
+  const { deletes } = await call("PATCH", "/api/settings", wanted)
+  if (deletes) {
+    if (!await ask(say("askPrune", { n: deletes }))) return
+    await call("PATCH", "/api/settings", { ...wanted, sure: true })
+  }
+  note(say("saved"))
+})
+$("clear").onclick = tries(async () => {
+  const { count } = await call("GET", "/api/dictations?q=")
+  if (!count || !await ask(say("askClear", { n: count }))) return
+  await call("DELETE", "/api/dictations", { all: true })
+})
+
+// The tabs
+
+const fail = error => note(say("error", { why: error.message }))
+function open(name) {
+  tab = name
+  for (const button of document.querySelectorAll("[data-tab]")) {
+    button.ariaSelected = String(button.dataset.tab === tab)
+    $(button.dataset.tab).hidden = button.dataset.tab !== tab
+  }
+  bar()
+  turner()
+  scrollTo(0, 0)
+  if (tab === "words") loadWords().catch(fail)
+  if (tab === "settings") loadSettings().catch(fail)
+}
+for (const button of document.querySelectorAll("[data-tab]")) button.onclick = () => open(button.dataset.tab)
+
+for (const element of document.querySelectorAll("[data-text]")) element.textContent = say(element.dataset.text)
+for (const element of document.querySelectorAll("[data-placeholder]")) element.placeholder = element.ariaLabel = say(element.dataset.placeholder)
+document.title = say("title")
+document.documentElement.lang = navigator.language
+open("history")
+
+// Told of every change, by a dictation as well as here.
+let gone
+const events = new EventSource("/events")
+events.onmessage = () => {
+  clearTimeout(gone)
+  load().catch(fail)
+  if (tab === "words") loadWords().catch(fail)
+}
+events.onerror = () => { clearTimeout(gone); gone = setTimeout(() => note(say("gone"), true), 4000) }
+</script>
+</body>
+</html>

@@ -14,7 +14,7 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
-from surface_tools import dictation, listen, system, text  # noqa: E402
+from surface_tools import dictation, listen, store, system, text, words  # noqa: E402
 
 
 def sound(*parts):
@@ -77,13 +77,6 @@ class Cutting(unittest.TestCase):
 
 
 class Words(unittest.TestCase):
-    def test_file(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".txt") as handle:
-            handle.write("# names\n\n Omarchy \n奧馬奇 => Omarchy\n嗯=>\n=> x\n")
-            handle.flush()
-            self.assertEqual(listen.words(handle.name), (["Omarchy"], [("奧馬奇", "Omarchy"), ("嗯", "")]))
-        self.assertEqual(listen.words("/nonexistent"), ([], []))
-
     def test_an_echo_of_the_list_is_no_dictation(self):
         terms = ["Surface", "Surface Tools", "Omarchy", "commit"]
         self.assertTrue(listen.echoed("Surface, Surface Tools, Omarchy, commit.", terms))
@@ -99,13 +92,52 @@ class Words(unittest.TestCase):
         self.assertEqual(listen.polish("国会に行く"), "国会に行く")
 
 
+class Known(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = pathlib.Path(directory.name, "surface-tools/words.txt")
+        self.enterContext(mock.patch.object(words, "PATH", str(self.path)))
+
+    def test_reading(self):
+        self.assertEqual(words.load(), ([], []))
+        words.create()
+        self.assertIn("Omarchy", words.load()[0])
+        self.path.write_text("# names\n\n Omarchy \n奧馬奇 => Omarchy\n嗯=>\n=> x\nOmarchy")
+        self.assertEqual(words.load(), (["Omarchy"], [("奧馬奇", "Omarchy"), ("嗯", "")]))
+        self.path.write_text("\n".join(map(str, range(150))))
+        self.assertEqual((len(words.load()[0]), len(words.entries())), (100, 150))
+
+    def test_changes_leave_the_rest_alone(self):
+        self.path.parent.mkdir()
+        self.path.write_text("# mine\nOmarchy\n\n奧馬奇=>Omarchy")  # Without an end of its last line.
+        words.add("", " Hyprland ")
+        words.add("開慧", "開會")
+        words.add("奧馬奇", "Omarchy")
+        words.change(("", "Omarchy"), ("", "Omarchy 4"))
+        words.remove(("開慧", "開會"))
+        words.remove(("", "not there"))
+        self.assertEqual(self.path.read_text(), "# mine\nOmarchy 4\n\n奧馬奇=>Omarchy\nHyprland\n")
+        with self.assertRaises(ValueError):
+            words.change(("", "gone"), ("", "x"))
+
+    def test_what_a_line_can_not_hold(self):
+        words.create()
+        before = self.path.read_text()
+        for heard, meant in (("", ""), ("x", "x"), ("# x", "y"), ("", "# x"), ("a\nb", "c"), ("a", "b\nc"), ("", "a => b"), ("a => b", "c")):
+            with self.assertRaises(ValueError, msg=(heard, meant)):
+                words.add(heard, meant)
+        self.assertEqual(self.path.read_text(), before)
+
+
 class Dictating(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        for name in ("RUNTIME", "STATE", "CONFIG"):
-            self.enterContext(mock.patch.object(listen, name, directory.name))
-        for name, file in (("RECORDING", "recording"), ("WORDS", "words.txt"), ("SOCKET", "socket")):
+        self.enterContext(mock.patch.object(listen, "RUNTIME", directory.name))
+        self.enterContext(mock.patch.object(words, "PATH", f"{directory.name}/words.txt"))
+        self.enterContext(mock.patch.object(store, "STATE", directory.name))
+        for name, file in (("RECORDING", "recording"), ("SOCKET", "socket")):
             self.enterContext(mock.patch.object(listen, name, f"{directory.name}/{file}"))
         self.enterContext(mock.patch("builtins.print"))
         self.pasted, self.shown = [], []
@@ -148,11 +180,9 @@ class Dictating(unittest.TestCase):
         self.until(lambda: self.service.status() == "idle")
         self.assertEqual(self.pasted, ["聽40"])
         self.assertEqual(self.shown, ["listening", "writing", "closed"])
-        self.assertEqual([entry["text"] for entry in listen.history()], ["聽40"])
-        self.assertEqual(os.stat(f"{listen.STATE}/dictations.jsonl").st_mode & 0o777, 0o600)
-        kept = listen.sound_file(listen.history()[0]["time"])
-        self.assertEqual(os.stat(kept).st_mode & 0o777, 0o600)
-        again = subprocess.run(["ffmpeg", "-v", "error", "-i", kept, "-f", "f32le", "-"], capture_output=True, check=True).stdout
+        [entry] = store.find()
+        self.assertEqual((entry["text"], entry["source"]), ("聽40", "dictation"))
+        again = subprocess.run(["ffmpeg", "-v", "error", "-i", store.sound_file(entry), "-f", "f32le", "-"], capture_output=True, check=True).stdout
         self.assertGreaterEqual(len(again), len(sound((1, 40), (0, 10))) * 4)
         self.service.answer("again")
         self.assertEqual(self.pasted, ["聽40"] * 2)
@@ -162,8 +192,8 @@ class Dictating(unittest.TestCase):
         self.heard()
         self.service.answer("cancel")
         self.until(lambda: self.service.status() == "idle")
-        self.assertEqual((self.pasted, listen.history(), self.shown[-1]), ([], [], "closed"))
-        self.assertFalse(os.path.exists(f"{listen.STATE}/sound"))
+        self.assertEqual((self.pasted, store.find(), self.shown[-1]), ([], [], "closed"))
+        self.assertFalse(os.path.exists(f"{store.STATE}/sound"))
         self.assertFalse(self.service.answer("again")["ok"])
 
     def test_silence(self):
@@ -249,26 +279,15 @@ class Dictating(unittest.TestCase):
         self.service.answer("stop")
         self.until(lambda: self.service.status() == "idle")
         self.assertEqual(self.shown[-1], "failed")
-        self.assertEqual(len(listen.history()), 1)
-        self.assertTrue(os.path.exists(listen.sound_file(listen.history()[0]["time"])))
-
-    def test_history_is_bounded_and_can_be_forgotten(self):
-        with mock.patch.object(listen, "HISTORY", 2):
-            for word in "一二三":
-                listen.keep_sound(sound((1, 9)), listen.remember(word, 1)["time"])
-        self.assertEqual([entry["text"] for entry in listen.history()], ["二", "三"])
-        self.assertEqual(sorted(os.listdir(f"{listen.STATE}/sound")),
-                         [os.path.basename(listen.sound_file(entry["time"])) for entry in listen.history()])
-        listen.forget()
-        self.assertFalse(os.path.exists(f"{listen.STATE}/sound"))
-        listen.forget()
-        self.assertEqual(listen.history(), [])
+        [entry] = store.find()
+        self.assertTrue(os.path.exists(store.sound_file(entry)))
 
     def test_a_file(self):
         with tempfile.NamedTemporaryFile(suffix=".wav") as handle:
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=1:d=2:s=16000", handle.name], check=True)
             answer = self.service.answer(f"transcribe {handle.name}")
         self.assertRegex(answer["text"], r"^聽\d+$")
+        self.assertEqual(answer["seconds"], 2)
         with self.assertRaises(text.DictationError):
             self.service.answer("transcribe /nonexistent.wav")
 

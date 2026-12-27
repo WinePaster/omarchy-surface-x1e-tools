@@ -17,14 +17,13 @@ import os
 import queue
 import re
 import select
-import shutil
 import socket
 import subprocess
 import sys
 import threading
 import time
 
-from . import system, text
+from . import store, system, text, words
 
 RATE = 16000
 FRAME = 512                 # samples that Silero judges at once: 32 ms
@@ -37,59 +36,20 @@ TAIL_S = 0.15               # still on its way from the microphone when the key 
 LONGEST_S = 600
 QUIET_DB, LOUD_DB = -62, -42  # Between pauses and speech, at the volume this microphone is used at.
 LEVEL_S = 0.05
-HISTORY = 5000              # dictations kept, text and sound; about 0.15 MB each
 
 SHARE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "surface-tools")
-CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "surface-tools")
-STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "surface-tools")
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "surface-tools")
 MODELS = (f"{SHARE}/models/Qwen3-ASR-1.7B-Q5_K_M.gguf", f"{SHARE}/models/silero-vad-v6.2-F32.gguf")
 LIBRARY = f"{SHARE}/engine/libtranscribe.so"
-WORDS = f"{CONFIG}/words.txt"
 SOCKET = f"{RUNTIME}/dictation.sock"
 RECORDING = f"{RUNTIME}/recording"  # There while recording, for the Escape key in hypr/shortcuts.lua.
-
-FIRST_WORDS = """# Names and terms that dictation should know, one a line.
-# "heard => meant" replaces what it keeps getting wrong. Read anew for every dictation.
-Surface
-Surface Tools
-Omarchy
-Hyprland
-Superwhisper
-Claude Code
-GitHub
-commit
-daemon
-"""
 
 
 def installed():
     return all(os.path.exists(path) for path in (*MODELS, LIBRARY))
 
 
-# The words
-
-
-def first_words():
-    os.makedirs(CONFIG, exist_ok=True)
-    with open(WORDS, "w", encoding="utf-8") as handle:
-        handle.write(FIRST_WORDS)
-
-
-def words(path=None):
-    """(terms for the model, replacements for its text)"""
-    terms, replacements = [], []
-    for line in (system.read(path or WORDS, "") or "").splitlines():
-        line = line.strip()
-        heard, arrow, meant = line.partition("=>")
-        if not line or line.startswith("#"):
-            continue
-        if arrow:
-            if heard.strip():
-                replacements.append((heard.strip(), meant.strip()))
-        else:
-            terms.append(line)
-    return terms[:100], replacements
+# The text
 
 
 def echoed(text, terms):
@@ -355,14 +315,15 @@ class Service:
         elif command == "cancel":
             self.cancel()
         elif command == "again":
-            entries = history()
+            entries = store.find(limit=1)
             if not entries:
                 return {"ok": False, "error": "nothing was dictated yet"}
-            self.paste(entries[-1]["text"])
+            self.paste(entries[0]["text"])
         elif command == "status":
             return {"ok": True, "status": self.status()}
         elif command == "transcribe":
-            return {"ok": True, "text": self.transcribe(argument)}
+            written, seconds = self.transcribe(argument)
+            return {"ok": True, "text": written, "seconds": round(seconds, 1)}
         else:
             return {"ok": False, "error": f"unknown command: {command}"}
         return {"ok": True}
@@ -371,10 +332,11 @@ class Service:
         """A sound or video file, part by part, so that a dictation can come in between."""
         source = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-i", f"file:{path}", "-f", "f32le", "-ac", "1",
                                    "-ar", str(RATE), "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        terms, replacements = words()
-        parts, texts = Parts(self.engine.listener()), []
+        terms, replacements = words.load()
+        parts, texts, seconds = Parts(self.engine.listener()), [], 0
         with source:
             while data := source.stdout.read(4 * RATE):
+                seconds += len(data) / 4 / RATE
                 if part := parts.feed(samples_from(data)):
                     texts.append(self.engine.write(part, terms))
             error = source.stderr.read().decode(errors="replace").strip()
@@ -382,7 +344,7 @@ class Service:
             raise text.DictationError(error or "ffmpeg could not read the file")
         if part := parts.cut():
             texts.append(self.engine.write(part, terms))
-        return polish(join(texts), replacements)
+        return polish(join(texts), replacements), seconds
 
     # What the threads do
 
@@ -399,7 +361,7 @@ class Service:
                 if part is None:
                     self.deliver(recording)
                 elif not recording.cancelled:
-                    recording.texts.append(self.engine.write(part, words()[0]))
+                    recording.texts.append(self.engine.write(part, words.load()[0]))
             except Exception as error:
                 recording.failed = True
                 self.show("failed")
@@ -412,68 +374,19 @@ class Service:
     def deliver(self, recording):
         if recording.cancelled:
             return
-        text = polish(join(recording.texts), words()[1])
+        text = polish(join(recording.texts), words.load()[1])
         if not text:
             self.show("failed" if recording.failed else "nothing")
             return
-        entry = remember(text, recording.seconds)
+        number = store.add(text, recording.seconds)
         try:
             self.paste(text)
             self.show("closed")
             waited = time.monotonic() - (recording.ended_at or time.monotonic())
         finally:
-            keep_sound(recording.sound, entry["time"])  # Last, for nobody waits for it.
+            store.add_sound(number, recording.sound)  # Last, for nobody waits for it.
         # Never the text itself: the journal is not the place for it.
         print(f"{recording.seconds:.1f} s spoken, {len(text)} characters, pasted {waited:.2f} s after the end", flush=True)
-
-
-# What was dictated
-
-
-def history(path=None):
-    entries = []
-    for line in (system.read(path or f"{STATE}/dictations.jsonl", "") or "").splitlines():
-        try:
-            entries.append(json.loads(line))
-        except ValueError:
-            pass
-    return entries
-
-
-def sound_file(when):
-    return f"{STATE}/sound/{time.strftime('%Y%m%d-%H%M%S', time.localtime(when))}.flac"
-
-
-def keep_sound(sound, when):
-    path = sound_file(when)
-    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-sample_fmt", "s16", path],
-                   input=sound.tobytes(), check=True, timeout=60)
-
-
-def remember(text, seconds):
-    """Keeps the text, and returns its entry; its time also names the sound."""
-    entries = history()
-    # Each needs a time of its own.
-    when = max(int(time.time()), entries[-1]["time"] + 1 if entries else 0)
-    entries.append({"time": when, "seconds": round(seconds, 1), "text": text})
-    for old in entries[:-HISTORY]:
-        if os.path.exists(sound_file(old["time"])):
-            os.unlink(sound_file(old["time"]))
-    entries = entries[-HISTORY:]
-    os.makedirs(STATE, exist_ok=True)
-    path = f"{STATE}/dictations.jsonl"
-    with open(os.open(f"{path}.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as handle:
-        handle.writelines(json.dumps(entry, ensure_ascii=False) + "\n" for entry in entries)
-    os.replace(f"{path}.new", path)
-    return entries[-1]
-
-
-def forget():
-    if os.path.exists(f"{STATE}/dictations.jsonl"):
-        os.unlink(f"{STATE}/dictations.jsonl")
-    shutil.rmtree(f"{STATE}/sound", ignore_errors=True)
 
 
 # Both ends of the socket
@@ -542,8 +455,7 @@ def main(strings):
     for stale in (SOCKET, RECORDING):
         if os.path.exists(stale):
             os.unlink(stale)
-    if not os.path.exists(WORDS):
-        first_words()
+    words.create()
     show = Screen(strings)
     service = show.service = Service(Engine(), show=show)
     with socket.socket(socket.AF_UNIX) as server:

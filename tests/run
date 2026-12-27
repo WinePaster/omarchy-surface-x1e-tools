@@ -3,7 +3,7 @@
 cd "$(dirname "$0")" || exit 1
 logs=$(mktemp -d); trap 'rm -rf "$logs"' EXIT
 declare -A jobs
-for test in test_surface_tools test_dictation test_daemon.Daemon.{test_lock_reload_and_return_to_laptop,test_follows_a_sensor_that_restarts,test_idle_costs_nothing,test_ends_with_hyprland} \
+for test in test_surface_tools test_dictation test_history test_daemon.Daemon.{test_lock_reload_and_return_to_laptop,test_follows_a_sensor_that_restarts,test_idle_costs_nothing,test_ends_with_hyprland} \
   test_keyboard.{Keys,Chewing,Terminal.{test_english,test_zhuyin_with_digits_and_editing,test_a_real_keyboard_gets_its_candidate_window_back}}; do
   python3 -m unittest "$test" > "$logs/$test" 2>&1 &
   jobs[$!]=$test

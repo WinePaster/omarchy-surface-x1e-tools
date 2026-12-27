@@ -1,0 +1,34 @@
+#!/bin/bash
+# Uses the history window in a Chrome that shows nothing, on made-up dictations.
+# Usage: tests/window OUTPUT_DIR
+set -euo pipefail
+here=$(realpath "$(dirname "$0")/..")
+out=$(realpath "$1")
+work=$(mktemp -d)
+# Chrome's helpers write for a moment longer than Chrome itself.
+trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; for _ in 1 2 3 4 5; do rm -rf "$work" 2>/dev/null && break; sleep 0.3; done' EXIT
+export XDG_STATE_HOME=$work/state XDG_CONFIG_HOME=$work/config XDG_RUNTIME_DIR=$work/run
+mkdir -p "$XDG_CONFIG_HOME/surface-tools" "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME"
+[[ -d $HOME/.local/state/omarchy ]] && ln -s "$HOME/.local/state/omarchy" "$XDG_STATE_HOME/omarchy"
+printf 'Omarchy\n' > "$XDG_CONFIG_HOME/surface-tools/words.txt"
+cd "$here"
+python3 - > "$work/url" <<'P' &
+import array, json, math, sys, time
+sys.path.insert(0, ".")
+from surface_tools import history, store
+now = int(time.time())
+for number in range(60):
+    store.add(f"較早的第 {number} 筆", 3, when=now - 90000 - number)
+store.add("從 Superwhisper 搬來的紀錄。", 4.2, "superwhisper", now - 80000)
+store.add("幫我把 commit 的說明寫清楚一點，然後檢查 daemon 的 CPU 使用率會不會太高，如果太高就把原因寫進報告裡。", 9.1, when=now - 40)
+store.add_sound(store.add("今天下午三點要開慧，請幫我準備 <b>Surface</b> 的報告。", 5.4, when=now - 20),
+                array.array("f", (0.2 * math.sin(i / 8) for i in range(16000 * 5))))
+strings = json.load(open("plugin/i18n/zh-TW.json"))
+server = history.Server(strings)
+print(server.url, flush=True)
+server.serve_forever()
+P
+google-chrome-stable --headless=new --disable-gpu --no-first-run --user-data-dir="$work/chrome" --lang=zh-TW \
+  --autoplay-policy=no-user-gesture-required --mute-audio --window-size=900,1000 --remote-debugging-port=0 about:blank > "$work/log" 2>&1 &
+for _ in $(seq 100); do [[ -s $work/url && -s $work/chrome/DevToolsActivePort ]] && break; sleep 0.1; done
+timeout 50 node tests/window.mjs "$(head -1 "$work/chrome/DevToolsActivePort")" "$(cat "$work/url")" "$out" "$XDG_CONFIG_HOME/surface-tools/words.txt"

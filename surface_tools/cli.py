@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-from . import __version__, daemon, device, dictation, fixes, keyboard, listen, rotation, status, system, text
+from . import __version__, daemon, device, dictation, fixes, history, keyboard, listen, rotation, status, store, system, text, words
 
 I18N = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "plugin", "i18n")
 MARKS = {"ok": "\033[32m✓\033[0m", "warn": "\033[33m!\033[0m", "fail": "\033[31m✗\033[0m"}
@@ -18,8 +18,8 @@ DICTATION = {
     "cancel": "drop the recording", "finish": "like stop, but fails when nothing is recorded",
     "again": "paste the last text again", "status": "idle, recording or writing",
     "transcribe": "print the text of a sound or video file", "words": "edit the names and terms to know",
-    "history": "print what was dictated, and where its sound is", "copy": "copy the text of a time that status --json gives",
-    "forget": "delete the history, text and sound", "serve": "run by systemd",
+    "window": "history, words and settings", "history": "print it",
+    "copy": "copy the text with this number", "import": "take over Superwhisper's records", "serve": "run by systemd",
 }
 
 
@@ -146,21 +146,20 @@ def cmd_dictation(profile, args):
     elif action == "finish":
         return 0 if dictation.finish() else 1
     elif action == "words":
-        if not os.path.exists(listen.WORDS):
-            listen.first_words()
-        hand_over("omarchy-launch-editor", listen.WORDS)
+        words.create()
+        hand_over("omarchy-launch-editor", words.PATH)
     elif action == "history":
-        for entry in listen.history():
-            print(time.strftime("%Y-%m-%d %H:%M", time.localtime(entry["time"])), entry["text"], sep="  ")
-            if os.path.exists(listen.sound_file(entry["time"])):
-                print(f"{'':16}  {listen.sound_file(entry['time'])}")
+        for entry in reversed(store.find(limit=-1)):
+            print(f"{entry['id']:>5}", time.strftime("%Y-%m-%d %H:%M", time.localtime(entry["time"])), entry["text"], sep="  ")
+    elif action == "window":
+        history.main(catalog())
+    elif action == "import":
+        print(store.add_superwhisper(listen.polish))
     elif action == "copy":
-        entries = [entry for entry in listen.history() if str(entry["time"]) == args.argument]
-        if not entries:
-            raise text.DictationError("no dictation from that time")
-        text.copy(entries[-1]["text"])
-    elif action == "forget":
-        listen.forget()
+        entry = store.get(args.argument)
+        if not entry:
+            raise text.DictationError("no such dictation")
+        text.copy(entry["text"])
     else:
         command = action
         if action == "transcribe":

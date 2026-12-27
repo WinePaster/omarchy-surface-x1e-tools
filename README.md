@@ -30,9 +30,10 @@ surface-tools fix apply # asks for your password
 | `keyboard show\|hide\|toggle` | The on-screen keyboard |
 | `dictation on\|superwhisper\|off` | What Omarchy's dictation keys reach: our own service, Superwhisper with its text converted, or Superwhisper alone |
 | `dictation start\|stop\|toggle\|cancel` | Records, and pastes what was said |
-| `dictation again`, `history`, `forget` | Pastes the last text again; prints or deletes what was dictated |
+| `dictation window` | What was dictated, the names and terms to know, and the settings |
+| `dictation again`, `history`, `import` | Pastes the last text again; prints them all; takes over Superwhisper's records |
 | `dictation transcribe FILE` | Prints the text of a sound or video file |
-| `dictation words` | Edits the names and terms to know |
+| `dictation words` | Opens the file of names and terms in the editor |
 | `pair pen\|keyboard\|forget-pen` | Runs Omarchy's own pairing tools |
 | `power limit on\|off\|once`, `power profile NAME` | Charge limit and power profile |
 
@@ -87,8 +88,16 @@ listens along: silence never reaches the model, which would make words up, and a
 written down part by part at its pauses, so only the last part is left to wait for.
 
 `~/.config/surface-tools/words.txt` lists names and terms, one a line; `heard => meant` replaces what is
-still wrong. The last 5000 dictations are kept in `~/.local/state/surface-tools`, the text in
-`dictations.jsonl` and the sound in `sound/` (FLAC, about 1 MB a minute); `dictation forget` deletes both.
+still wrong.
+
+Dictations are kept in `~/.local/state/surface-tools`, the text in `dictations.db` (SQLite) and the sound in
+`sound/` (FLAC, about 1 MB a minute). "Dictation settings" in the card opens a window where they can be
+searched, played, corrected and deleted, and recordings imported. A correction keeps the first text and
+offers to become a rule in `words.txt`. The window has a tab for that file, and one for how much is kept:
+at first 5000 dictations.
+
+That window is a web page (`surface_tools/history.html`) that `history.py` serves on 127.0.0.1 only while it
+is open, to the holder of a key that is new each time, so other web sites cannot read it.
 
 Where Superwhisper is installed, `surface-tools dictation superwhisper` goes back to it, as does the Dictation tab of the card. It
 writes Chinese in Simplified, so its own pasting is turned off and `surface-tools.service` converts and
@@ -106,6 +115,7 @@ The power key and the system menu are set in your own files, `~/.config/hypr/bin
 tests/run        # everything, at the same time; the keyboard tests use a private fcitx5
 tests/lock DIR   # types on a real lock screen, in a Hyprland on a hidden workspace of this one
 tests/console DIR  # window sizes beside the keyboard, in the same way
+tests/window DIR # uses the history window in a Chrome that shows nothing
 tests/look DIR   # pictures of each tab and of the keyboard
 ```
 

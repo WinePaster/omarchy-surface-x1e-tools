@@ -3,7 +3,7 @@ import glob
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import device, dictation, fixes, listen, rotation, system
+from . import device, dictation, fixes, listen, rotation, store, system
 
 BATTERY = "/sys/class/power_supply/qcom-battmgr-bat"
 SENSOR_PROXY = ("net.hadess.SensorProxy", "/net/hadess/SensorProxy", "net.hadess.SensorProxy")
@@ -51,7 +51,8 @@ def bluetooth(match):
 
 
 def pairing(profile):
-    return {"pens": bluetooth(r"Slim Pen"), "keyboards": bluetooth(r"Surface.*Keyboard"),
+    return {"attached": bool(glob.glob(f"/sys/bus/hid/devices/*:{profile['keyboard']}.*")),
+            "pens": bluetooth(r"Slim Pen"), "keyboards": bluetooth(r"Surface.*Keyboard"),
             "can_pair_pen": "pen_pair" in profile, "can_pair_keyboard": "keyboard_pair" in profile}
 
 
@@ -93,7 +94,7 @@ def dictated():
         "backend": dictation.backend(),
         "superwhisper": dictation.superwhisper_installed(),
         "state": answer["status"] if answer else "off",
-        "recent": [{"time": entry["time"], "text": entry["text"][:200]} for entry in listen.history()[:-4:-1]],
+        "recent": [{"id": entry["id"], "text": entry["text"][:200]} for entry in store.find(limit=3)],
     }
 
 

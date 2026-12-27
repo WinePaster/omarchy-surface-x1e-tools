@@ -12,6 +12,7 @@
   },
   "services": ["iptsd@*.service", "surface-pro-11-sensors.service", "iio-sensor-proxy.service"],
   "cycle_count_file": "/run/surface-pro-11-battery/cycle-count",
+  "keyboard": "045E:0C8B",
   "pen_pair": "surface-pro-11-pen-pair",
   "pen_forget": "surface-pro-11-pen-forget",
   "keyboard_pair": "surface-pro-11-flex-pair",
