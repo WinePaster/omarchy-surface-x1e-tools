@@ -1,5 +1,6 @@
 """Collects what the CLI prints and the panel shows. Reading never needs root."""
 import glob
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 
@@ -122,7 +123,17 @@ def service_active(pattern):
     return bool(out)
 
 
-def doctor(profile):
+def cameras():
+    """Where the cameras are that programs can use, such as {"front", "back"}."""
+    try:
+        nodes = json.loads(system.run("pw-dump", timeout=5)[1])
+        return {node["info"]["props"].get("api.libcamera.location") for node in nodes
+                if ((node.get("info") or {}).get("props") or {}).get("media.class") == "Video/Source"}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return set()
+
+
+def doctor(profile, thorough=False):
     """Checks in the order a person would look: hardware first, then what is built on it."""
     try:
         devices = rotation.hyprctl_json("devices")
@@ -142,8 +153,17 @@ def doctor(profile):
     fixable = {fix["id"]: fixes.state(fix) for fix in profile["fixes"]}
     if "palm" in fixable:
         checks.append(("palm", fixable["palm"] in ("applied", "builtin", "redundant"), "warn"))
+    checks.append(("cameras", set(profile["cameras"]) <= cameras(), "warn"))
+    if listen.installed():
+        checks.append(("microphone", not system.microphone_off(), "warn"))
+    trouble = face.trouble(thorough) if face.unlocks() else None
+    if face.unlocks():
+        checks.append(("face", trouble is None, "warn"))
+    # The text that says more than the name of the check.
+    why = {"cameras": "check.cameras.off", "microphone": "check.microphone.off", "face": f"face.error.{trouble}"}
     return [{"id": name, "level": "ok" if good else bad,
-             "fix": name if not good and fixable.get(name) in ("missing", "outdated") else None}
+             "why": why.get(name) if not good else None,
+             "fix": name if not good and (name in fixes.REPAIRS or fixable.get(name) in ("missing", "outdated")) else None}
             for name, good, bad in checks]
 
 

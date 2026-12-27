@@ -165,6 +165,7 @@ class Recording(threading.Thread):
         self.ending = threading.Event()
         self.cancelled = False
         self.failed = False
+        self.muted = False
         self.enter = False      # To be pressed after the text,
         self.delivered = False  # which is too late now.
         self.texts = []
@@ -175,6 +176,11 @@ class Recording(threading.Thread):
         self.ended_at = None
 
     def run(self):
+        # Asked here and not before the recording counts as begun, or a quick stop would come too early.
+        if self.service.muted():
+            self.muted = self.cancelled = True
+            self.service.recorded(self)
+            return
         source = self.service.open_microphone()
         try:
             self.listen(source)
@@ -255,9 +261,10 @@ class Engine:
 
 
 class Service:
-    def __init__(self, engine, open_microphone=microphone, paste=text.paste, press_enter=text.press_enter, show=None):
+    def __init__(self, engine, open_microphone=microphone, paste=text.paste, press_enter=text.press_enter, show=None,
+                 muted=system.microphone_off):
         self.engine, self.open_microphone, self.paste, self.press_enter = engine, open_microphone, paste, press_enter
-        self.display = show or (lambda what: None)
+        self.display, self.muted = show or (lambda what: None), muted
         self.lock = threading.Lock()
         self.recording = None
         self.last = None  # The recording that was started last.
@@ -390,7 +397,7 @@ class Service:
     def recorded(self, recording):
         with self.lock:
             self.release(recording)  # When it ended by itself.
-        self.show("closed" if recording.cancelled else "writing")
+        self.show("muted" if recording.muted else "closed" if recording.cancelled else "writing")
         self.parts.put((recording, None, False))
 
     def write_part(self, recording, sound):
@@ -425,7 +432,7 @@ class Service:
             return
         text = polish(join(recording.texts), words.load()[1])
         if not text:
-            self.show("failed" if recording.failed else "nothing")
+            self.show("failed" if recording.failed else "muted" if self.muted() else "nothing")
             return
         number = store.add(text, recording.seconds)
         try:
@@ -497,7 +504,7 @@ class Screen:
             if self.open:
                 self.commands.put(["omarchy-shell", "-q", "osd", "close"])
         elif self.open or not lasting or not self.service.watchers:
-            self.commands.put(["omarchy-osd", "-i", "microphone", "-m", self.strings.get(f"dictation.{what}", what),
+            self.commands.put(["omarchy-osd", "-i", "microphone-muted" if what == "muted" else "microphone", "-m", self.strings.get(f"dictation.{what}", what),
                                "-d", "0" if lasting else "1500"])
         else:
             return

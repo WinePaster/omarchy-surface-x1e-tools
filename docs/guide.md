@@ -8,9 +8,9 @@
 
 | Command | Does |
 |---|---|
-| `doctor` | Checks touch, pen, sensors, the keyboard switch and palm rejection |
+| `doctor` | Checks touch, pen, sensors, the keyboard switch, palm rejection, the cameras, the microphone, and face unlock where it is on: that opens the infrared camera for a moment, which the card does not |
 | `status [--json] [section]` | Everything the card shows |
-| `fix list\|show\|apply\|revert [name]` | `accelerometer`: lets the screen follow the sensor. `palm`: ignores the hand while the pen writes |
+| `fix list\|show\|apply\|revert [name]` | `accelerometer`: lets the screen follow the sensor. `palm`: ignores the hand while the pen writes. `fix apply microphone` unmutes it, and `fix apply cameras` has WirePlumber look for the front and back camera again, which interrupts sound for a moment |
 | `rotate normal\|left\|right\|inverted\|cw\|ccw\|lock` | Turns the screen, touch and pen, and locks them |
 | `rotate auto` | Unlocks |
 | `tablet auto\|on\|off` | Follows the keyboard, or forces tablet mode |
@@ -99,7 +99,8 @@ the download goes on where it stopped.
 
 Hold Right Alt and talk, or press Alt+Space to start and again to stop; Escape drops the recording.
 The text is pasted where the cursor is, in Taiwan's characters, words and punctuation. Everything
-happens on this machine, and the microphone is open only while recording.
+happens on this machine, and the microphone is open only while recording. While it is muted, nothing is recorded and the
+screen says so.
 
 While it records, light around the window that will get the text swells with your voice, and runs round
 faster while the words are written. It is part of the plugin (`Dictation.qml`, `Glow.qml`); without the

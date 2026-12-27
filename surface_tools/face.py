@@ -3,6 +3,7 @@
 The engine (face/) runs as root and does everything that matters: the camera, the comparison, and
 the saved features. This window only shows its pictures and turns its words into sentences.
 """
+import glob
 import json
 import os
 import subprocess
@@ -15,6 +16,7 @@ ENGINE = f"{FOLDER}/surface-tools-face"
 STORE = "/var/lib/surface-tools/face"
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "scripts", "install-face.sh")
 PAM = "/etc/pam.d/omarchy-lock-fingerprint"
+SENSOR, LIGHT, MEDIA = "/sys/bus/i2c/drivers/vd55g0/*-*", "/sys/class/leds/ir:flash", "/dev/media[0-9]*"
 LOCK_SCRIPT = os.path.join(os.path.dirname(SCRIPT), "face-lock.sh")
 STEPS, LEAST = 5, 0.6  # As in face/main.cpp.
 
@@ -38,6 +40,35 @@ def install(*arguments):
 
 def unlocks():
     return "surface-tools" in (system.read(PAM) or "")
+
+
+def answer():
+    """What the engine says when it tries the camera, as the end of a face.error text, or None when all is well."""
+    if not any(os.access(path, os.R_OK | os.W_OK) for path in glob.glob(MEDIA)):
+        return None  # Not at the machine itself, where only root may try.
+    code, out, _ = system.run(ENGINE, "check", timeout=15)
+    if code == 2:
+        return "old"
+    try:
+        said = json.loads(out)
+    except ValueError:
+        return "failed"
+    return None if said.get("result") == "ready" else said.get("error", "failed")
+
+
+def trouble(thorough=False):
+    """Why a face does not open the lock screen, in the same way. Only the thorough look opens the camera."""
+    if not installed():
+        return "models"
+    if not enrolled():
+        return "nobody"
+    if not glob.glob(SENSOR):
+        return "camera.missing"
+    if not os.path.exists(LIGHT):
+        return "camera.light"
+    if system.run("systemctl", "is-active", "surface-tools-face.socket")[1] != "active":
+        return "service"
+    return answer() if thorough else None
 
 
 def lock(value):

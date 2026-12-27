@@ -1,4 +1,4 @@
-"""Files under /etc that switch on hardware the packages leave off.
+"""Files under /etc that switch on hardware the packages leave off, and two repairs that need no file.
 
 Each one carries a marker line. Only a file with the marker is ever replaced or
 removed, so a file written by hand is left alone.
@@ -22,6 +22,26 @@ REMOVE = 'set -e; rm -f "$1"; '
 
 class FixError(Exception):
     pass
+
+
+def unmute():
+    if system.microphone_off():
+        system.run("omarchy-audio-input-mute")  # Tends to the light in the key too. It toggles.
+    if system.microphone_off():
+        system.run("wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", "50%")
+    if system.microphone_off():
+        raise FixError("the microphone is still muted")
+    return "on"
+
+
+def find_cameras():
+    code, out, err = system.run("systemctl", "--user", "restart", "wireplumber.service", timeout=30)
+    if code != 0:
+        raise FixError(err or out)
+    return "wireplumber restarted"
+
+
+REPAIRS = {"microphone": unmute, "cameras": find_cameras}
 
 
 def find(profile, name):
@@ -66,6 +86,8 @@ def as_root(script, path, stdin=""):
 
 
 def apply(profile, name):
+    if name in REPAIRS:
+        return REPAIRS[name]()
     fix = find(profile, name)
     now = state(fix)
     if now == "foreign":

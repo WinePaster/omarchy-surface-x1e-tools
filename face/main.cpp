@@ -2,6 +2,7 @@
 // surface-tools-face verify: runs as root, started by systemd for each connection to SOCKET, and answers it
 // with one word about the face of the user at the other end.
 // surface-tools-face ask: runs as the user, started by PAM for the lock screen, and asks the one above.
+// surface-tools-face check: runs as the user, for surface-tools doctor: do the models load and does the camera answer?
 //
 // The first alone reaches the saved faces, so the window only gets pictures and what to say about them: on
 // stdout one line of JSON for each picture, followed by that many bytes of it. It ends when its
@@ -389,6 +390,18 @@ int verify() {
     return 1;
 }
 
+// Without the light, which is root's.
+int check() {
+    Recogniser recogniser(MODELS);
+    Camera camera(false);
+    for (int tries = 0; tries < 3; tries++)
+        if (camera.next()) {
+            say("{\"result\":\"ready\"}\n");
+            return 0;
+        }
+    throw Problem("camera.failed");
+}
+
 std::string line_of(const std::string &path) {
     char text[64] = "";
     if (FILE *file = fopen(path.c_str(), "re")) {
@@ -453,7 +466,7 @@ int ask() {
 
 int guarded(const std::string &action) {
     try {
-        return action == "verify" ? verify() : work(action);
+        return action == "verify" ? verify() : action == "check" ? check() : work(action);
     } catch (const Problem &problem) {
         say("{\"error\":\"%s\"}\n", problem.what());
         fprintf(stderr, "problem: %s\n", problem.what());
@@ -468,8 +481,8 @@ int main(int count, char **values) {
     std::string action = count == 2 ? values[1] : "";
     signal(SIGPIPE, SIG_IGN);
     if (action == "ask") return ask();
-    if (action != "verify" && action != "enroll" && action != "add" && action != "test" && action != "remove") {
-        fprintf(stderr, "usage: surface-tools-face enroll|add|test|remove|verify|ask\n");
+    if (action != "verify" && action != "enroll" && action != "add" && action != "test" && action != "remove" && action != "check") {
+        fprintf(stderr, "usage: surface-tools-face enroll|add|test|remove|verify|ask|check\n");
         return 2;
     }
     umask(0022);

@@ -46,11 +46,12 @@ def cmd_status(profile, args):
 
 def cmd_doctor(profile, args):
     strings = catalog()
-    checks = status.doctor(profile)
+    checks = status.doctor(profile, thorough=True)
     print(profile["name"])
     for check in checks:
         hint = f"  → surface-tools fix apply {check['fix']}" if check["fix"] else ""
-        print(f" {MARKS[check['level']]} {strings.get('check.' + check['id'], check['id'])}{hint}")
+        why = f": {strings.get(check['why'], check['why'])}" if check["why"] else ""
+        print(f" {MARKS[check['level']]} {strings.get('check.' + check['id'], check['id'])}{why}{hint}")
     return 1 if any(check["level"] == "fail" for check in checks) else 0
 
 

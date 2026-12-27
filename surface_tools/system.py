@@ -41,6 +41,12 @@ def hwmon(name):
     return None
 
 
+def microphone_off():
+    """Whether the microphone in use is muted or turned down to nothing. One that can't be asked is not."""
+    said = run("wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@", timeout=1)[1]
+    return "MUTED" in said or said == "Volume: 0.00"
+
+
 class Settings:
     """What the user chose, kept in one JSON file that the CLI writes and the daemon reads."""
 

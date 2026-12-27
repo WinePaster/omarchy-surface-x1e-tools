@@ -157,7 +157,8 @@ class Dictating(unittest.TestCase):
         self.enterContext(mock.patch("builtins.print"))
         self.pasted, self.shown = [], []  # Enter is pasted as "⏎".
         self.service = listen.Service(Engine(), open_microphone=lambda: self.microphone, paste=self.pasted.append,
-                                      press_enter=lambda: self.pasted.append("⏎"), show=self.shown.append)
+                                      press_enter=lambda: self.pasted.append("⏎"), show=self.shown.append, muted=lambda: self.muted)
+        self.muted = False
         self.enterContext(mock.patch.object(listen, "PASTED_S", 0))
         self.hear((1, 40), (0, 10))
 
@@ -252,6 +253,26 @@ class Dictating(unittest.TestCase):
         self.service.answer("toggle")
         self.until(lambda: self.service.status() == "idle")
         self.assertEqual((self.pasted, self.shown[-1]), ([], "nothing"))
+
+    def test_a_muted_microphone_is_told_and_not_recorded(self):
+        self.muted = True
+        self.service.open_microphone = mock.Mock()
+        for command in ("start", "toggle"):  # Nothing is left on that a second press would have to end.
+            self.shown.clear()
+            self.service.answer(command)
+            self.until(lambda: self.shown and self.service.status() == "idle")
+            self.assertEqual(self.shown, ["muted"])
+        self.service.open_microphone.assert_not_called()
+        self.assertEqual((self.pasted, store.find(), os.path.exists(listen.RECORDING)), ([], [], False))
+
+    def test_muted_on_the_way(self):
+        self.hear((0, 100))
+        self.service.answer("start")
+        self.heard()
+        self.muted = True
+        self.service.answer("stop")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual(self.shown[-1], "muted")
 
     def test_the_next_can_start_while_the_last_is_written(self):
         gate = threading.Event()

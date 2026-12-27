@@ -235,8 +235,8 @@ class Window(Kept):
             connection = http.client.HTTPConnection(self.server.host, timeout=10)
             connection.request("GET", "/events", headers=self.good)
             answer = connection.getresponse()
-            self.server.deadline = 0  # Only the open page keeps it now.
             self.assertEqual(answer.readline(), b"data: changed\n")
+            self.server.deadline = 0  # Only the open page keeps it now, which was counted before it was told anything.
             answer.readline()
             store.add("一", 1)
             self.assertEqual(answer.readline(), b"data: changed\n")

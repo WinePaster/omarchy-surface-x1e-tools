@@ -11,7 +11,7 @@ struct Problem : std::runtime_error {
 
 class Camera {
 public:
-    Camera();
+    explicit Camera(bool lit = true);  // Without the light it needs no root, and shows a face only by daylight.
     ~Camera();
     Camera(const Camera &) = delete;
     Camera &operator=(const Camera &) = delete;

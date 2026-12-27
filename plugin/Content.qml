@@ -548,7 +548,7 @@ Item {
           id: check
           required property var modelData
           width: parent.width
-          implicitHeight: Math.max(mark.implicitHeight, repair.visible ? repair.implicitHeight : 0)
+          implicitHeight: Math.max(mark.implicitHeight, says.implicitHeight, repair.visible ? repair.implicitHeight : 0)
 
           Icon {
             id: mark
@@ -559,11 +559,14 @@ Item {
             size: Style.font.icon
           }
           Label {
+            id: says
             anchors.left: mark.right
             anchors.leftMargin: Style.space(10)
             anchors.right: repair.visible ? repair.left : parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: strings.t("check." + check.modelData.id)
+            wrapMode: Text.WordWrap
+            maximumLineCount: 4
+            text: strings.t(check.modelData.why || "check." + check.modelData.id)
           }
           Chip {
             id: repair

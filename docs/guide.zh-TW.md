@@ -8,9 +8,9 @@
 
 | 指令 | 作用 |
 |---|---|
-| `doctor` | 檢查觸控、筆、感測器、鍵盤拆裝偵測和防掌觸 |
+| `doctor` | 檢查觸控、筆、感測器、鍵盤拆裝偵測、防掌觸、前後鏡頭和麥克風；有用臉部解鎖時，也會打開紅外線鏡頭試一下（面板的診斷不會打開） |
 | `status [--json] [項目]` | 面板上的所有狀態 |
-| `fix list\|show\|apply\|revert [名稱]` | `accelerometer`：讓畫面跟著感測器轉。`palm`：寫字時忽略手掌 |
+| `fix list\|show\|apply\|revert [名稱]` | `accelerometer`：讓畫面跟著感測器轉。`palm`：寫字時忽略手掌。`fix apply microphone` 取消靜音；`fix apply cameras` 讓 WirePlumber 重新尋找前後鏡頭，聲音會中斷一下 |
 | `rotate normal\|left\|right\|inverted\|cw\|ccw\|lock` | 旋轉畫面、觸控和筆，並鎖定 |
 | `rotate auto` | 解除鎖定 |
 | `tablet auto\|on\|off` | 跟著鍵盤切換，或強制開關平板模式 |
@@ -92,6 +92,7 @@ surface-tools dictation install
 
 按住右 Alt 說話，或按 Alt+空白鍵開始、再按一次結束；Escape 放棄這次錄音。文字會貼到游標的位置，
 用台灣的字、詞和標點。全部在這台電腦上處理，麥克風只在錄音時開啟。
+麥克風靜音時不會錄音，畫面上會直接提醒。
 
 錄音時，會收到文字的視窗邊緣會發光，隨你的聲音變化；轉成文字時光會轉得更快。
 

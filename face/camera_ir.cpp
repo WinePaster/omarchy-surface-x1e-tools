@@ -184,7 +184,7 @@ struct Camera::State {
         throw Problem("camera.busy");
     }
 
-    void start() {
+    void start(bool wanted) {
         // One at a time, or the second would put out the light of the first.
         if (flock(graph.device, LOCK_EX | LOCK_NB)) throw Problem("camera.busy");
         route();
@@ -221,8 +221,8 @@ struct Camera::State {
             queue(index);
         }
         control(V4L2_CID_EXPOSURE_AUTO, V4L2_EXPOSURE_AUTO);
-        if (!light(LEVEL)) throw Problem("camera.light");
-        lit = true;
+        if (wanted && !light(LEVEL)) throw Problem("camera.light");
+        lit = wanted;
         int type = format.type;
         if (call(video, VIDIOC_STREAMON, &type) < 0) throw Problem(errno == EBUSY ? "camera.busy" : "camera.failed");
         streaming = true;
@@ -249,9 +249,9 @@ struct Camera::State {
 
 void light_off() { light("0"); }
 
-Camera::Camera() : state(new State) {
+Camera::Camera(bool lit) : state(new State) {
     try {
-        state->start();
+        state->start(lit);
     } catch (...) {
         state->stop();
         delete state;

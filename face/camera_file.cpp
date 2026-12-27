@@ -13,7 +13,7 @@ struct Camera::State {
 
 void light_off() {}
 
-Camera::Camera() : state(new State) {
+Camera::Camera(bool) : state(new State) {
     const char *path = getenv("FACE_FRAMES");
     state->file = path ? fopen(path, "rb") : nullptr;
     if (!state->file) throw Problem("camera.missing");

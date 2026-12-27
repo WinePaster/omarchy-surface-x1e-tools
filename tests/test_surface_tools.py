@@ -12,7 +12,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from surface_tools import cli, daemon, device, fixes, rotation, status, system  # noqa: E402
+from surface_tools import cli, daemon, device, face, fixes, rotation, status, system  # noqa: E402
 
 PROFILE = device.detect(["microsoft,denali-oled", "qcom,x1e80100"])
 MONITOR = {"name": "eDP-1", "width": 2880, "height": 1920, "refreshRate": 120.0, "scale": 2, "x": 0, "y": 0}
@@ -150,6 +150,63 @@ class Bluetooth(unittest.TestCase):
             return 0, "Device 00:00:00:00:00:01 Mouse\n\x1b[1;30mDevice 00:00:00:00:00:02 Surface Slim Pen 2\x1b[0m", ""
         with mock.patch.object(status.system, "run", run):
             self.assertEqual(status.bluetooth("Slim Pen"), [{"name": "Surface Slim Pen 2", "connected": True, "battery": 74}])
+
+
+class Doctor(unittest.TestCase):
+    def test_the_microphone(self):
+        for said, off in (("Volume: 0.48", False), ("Volume: 0.48 [MUTED]", True), ("Volume: 0.00", True), ("", False)):
+            with mock.patch.object(system, "run", return_value=(0, said, "")):
+                self.assertEqual(system.microphone_off(), off, said)
+
+    def test_unmuting_never_mutes(self):
+        """Omarchy's command toggles, so it may only run while the microphone is muted."""
+        now = {"volume": "Volume: 0.48"}
+
+        def run(*command, **_):
+            if command[0] == "omarchy-audio-input-mute":
+                now["volume"] = "Volume: 0.00" if "MUTED" in now["volume"] else "Volume: 0.48 [MUTED]"
+            elif command[1] == "set-volume":
+                now["volume"] = "Volume: 0.50"
+            return 0, now["volume"], ""
+        with mock.patch.object(system, "run", run):
+            for volume, after in (("Volume: 0.48", "Volume: 0.48"), ("Volume: 0.48 [MUTED]", "Volume: 0.50"), ("Volume: 0.00", "Volume: 0.50")):
+                now["volume"] = volume
+                self.assertEqual(fixes.apply(PROFILE, "microphone"), "on")
+                self.assertEqual(now["volume"], after)
+
+    def test_the_cameras(self):
+        def node(kind, **props):
+            return {"info": {"props": {"media.class": kind, **props}}}
+        nodes = [node("Video/Source", **{"api.libcamera.location": "front"}), node("Video/Device"), {"info": None}, {}]
+        for out, found in ((json.dumps(nodes), {"front"}), ("", set()), ("[]", set())):
+            with mock.patch.object(system, "run", return_value=(0, out, "")):
+                self.assertEqual(status.cameras(), found)
+
+    def test_the_face(self):
+        with mock.patch.multiple(face, installed=lambda: True, enrolled=lambda: True, SENSOR="/", LIGHT="/", MEDIA="/dev/null"):
+            for out, code, want in (('{"result":"ready"}', 0, None), ('{"error":"camera.busy"}', 1, "camera.busy"), ("", 2, "old"), ("", 1, "failed")):
+                with mock.patch.object(system, "run", side_effect=[(0, "active", ""), (code, out, "")]):
+                    self.assertEqual(face.trouble(thorough=True), want)
+            with mock.patch.object(system, "run", return_value=(3, "inactive", "")):
+                self.assertEqual(face.trouble(), "service")
+            with mock.patch.object(face, "SENSOR", "/none"):
+                self.assertEqual(face.trouble(), "camera.missing")
+
+    def test_each_trouble_has_words_and_a_repair_that_exists(self):
+        with mock.patch.object(system, "run", return_value=(1, "", "")), mock.patch.object(system, "microphone_off", return_value=True), \
+                mock.patch.multiple(status.face, unlocks=lambda: True, trouble=lambda thorough: "camera.busy"), \
+                mock.patch.object(status.listen, "installed", return_value=True):
+            checks = {check["id"]: check for check in status.doctor(PROFILE)}
+        for name in ("cameras", "microphone", "face"):
+            self.assertEqual(checks[name]["level"], "warn")
+        self.assertEqual({name for name in checks if checks[name]["fix"] in fixes.REPAIRS}, set(fixes.REPAIRS))
+        for path in (ROOT / "plugin/i18n").glob("*.json"):
+            strings = json.loads(path.read_text())
+            for check in checks.values():
+                self.assertIn(f"check.{check['id']}", strings)
+                self.assertIn(check["why"] or "check.touch", strings)
+            for name in ("old", "service"):
+                self.assertIn(f"face.error.{name}", strings)
 
 
 class Parser(unittest.TestCase):
