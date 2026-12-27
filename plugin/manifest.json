@@ -1,9 +1,10 @@
 {
   "schemaVersion": 1,
-  "id": "m4ore.surface-tools",
+  "id": "omarchy-surface-x1e-tools",
   "name": "Surface Tools",
   "version": "0.3.0",
-  "author": "m4ore",
+  "author": "WinePaster",
+  "repository": "https://github.com/WinePaster/omarchy-surface-x1e-tools",
   "description": "Tablet mode, pen, power and diagnostics for the Surface Pro 11",
   "kinds": [
     "bar-widget",

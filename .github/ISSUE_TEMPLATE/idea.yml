@@ -1,0 +1,15 @@
+name: Suggestion / 建議
+description: Something it should do / 希望增加的功能
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do that you can't do now? / 你想做什麼，但現在做不到？
+      description: Only the Surface Pro 11 is supported for now. / 目前只支援 Surface Pro 11。
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it work? / 你覺得可以怎麼做？

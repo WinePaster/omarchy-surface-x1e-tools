@@ -3,6 +3,7 @@
 # a window on a hidden workspace of this one.
 # Then taps and drags on it, and checks what it asked for.
 # Usage: tests/tiles OUTPUT_DIR
+# SAMPLE=en or SAMPLE=zh-TW shows made-up readings in that language: pictures of the real card hold what was dictated.
 set -u
 here=$(realpath "$(dirname "$0")/..")
 if [[ ${1:-} != --inside ]]; then
@@ -16,12 +17,18 @@ if [[ ${1:-} != --inside ]]; then
   cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$home/.local/state/omarchy/toggles/hypr/"
   mkdir -p "$home/.config/omarchy"; cp -L "$HOME/.config/omarchy/language" "$home/.config/omarchy/" 2>/dev/null
   # The card shows this machine's own readings, taken once out here.
-  surface-tools status --json > "$home/status.json"
+  if [[ -n ${SAMPLE:-} ]]; then
+    jq --arg language "$SAMPLE" '.dictation.recent |= .[$language]' "$here/tests/sample.json" > "$home/status.json"
+    echo "$SAMPLE" > "$home/.config/omarchy/language"
+  else
+    "$here/bin/surface-tools" status --json > "$home/status.json"
+  fi
   mkdir "$home/bin"
   # What a tap asks for is written down, never done.
   printf '#!/bin/bash\n[[ $1 == status ]] && exec cat %q\necho "${0##*/} $*" >> %q\n' "$home/status.json" "$home/asked" > "$home/bin/surface-tools"
   chmod +x "$home/bin/surface-tools"
   cp "$home/bin/surface-tools" "$home/bin/brightnessctl"
+  cp "$home/bin/surface-tools" "$home/bin/xdg-open"
   printf '#!/bin/bash\nexec env -i HL_EXEC_RULE_TOKEN="$HL_EXEC_RULE_TOKEN" HOME=%q XDG_RUNTIME_DIR=%q PATH=%q LANG=%q OMARCHY_PATH=%q PARENT=%q OUT=%q XDG_CURRENT_DESKTOP=Hyprland timeout -k 2 50 dbus-run-session -- %q --inside > %q 2>&1\n' \
     "$home" "$home" "$home/bin:$PATH" "$LANG" "$OMARCHY_PATH" "$parent" "$out" "$here/tests/tiles" "$home/log" > "$home/start"
   chmod +x "$home/start"
@@ -81,7 +88,10 @@ ShellRoot {
     anchors { top: true; left: true; right: true }
     implicitHeight: 26
     color: Util.alpha(Commons.Color.background, 0.5)
-    PluginBarApi { id: fakeBar; pluginId: "m4ore.surface-tools"; moduleName: pluginId }
+    PluginBarApi {
+      id: fakeBar; pluginId: "omarchy-surface-x1e-tools"; moduleName: pluginId
+      _run: function(command) { Quickshell.execDetached(["bash", "-c", command]) }
+    }
     Plugin.BarWidget { id: widget; bar: fakeBar; x: 446; height: parent.height }
   }
   IpcHandler {
@@ -97,7 +107,7 @@ sleep 4
 call() { quickshell ipc -p "$config" call test "$@"; }
 call open; hyprctl dismissnotify > /dev/null; sleep 1.5
 grim "$OUT/card-home.png"
-for page in power tablet dictation; do call page "$page"; sleep 0.7; grim "$OUT/card-$page.png"; done
+for page in power tablet dictation devices; do call page "$page"; sleep 0.7; grim "$OUT/card-$page.png"; done
 
 # NAME, what should have been asked for last, and where to tap or drag. In the card's own units.
 check() {
@@ -120,5 +130,7 @@ check() {
   check "power saver there" "surface-tools power profile power-saver" 335 178
   check "back" "" 293 68
   check "the first page again" "surface-tools rotate $lock" 412 403
+  # Last, since it closes the card.
+  check "to the repository" "xdg-open $(jq -r .repository "$here/plugin/manifest.json")" 320 461
 } > "$HOME/checks"
 mv "$HOME/checks" "$HOME/result"

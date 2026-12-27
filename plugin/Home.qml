@@ -232,15 +232,37 @@ Column {
     FileView {
       id: manifest
       path: Qt.resolvedUrl("manifest.json")
-      readonly property string version: { try { return JSON.parse(text()).version } catch (error) { return "" } }
+      readonly property var facts: { try { return JSON.parse(text()) } catch (error) { return ({}) } }
     }
-    Label {
+    // Leads to where it is published.
+    Row {
       id: product
       anchors.left: parent.left
       anchors.leftMargin: Style.space(6)
-      text: "Surface Tools " + manifest.version
-      font.pixelSize: Style.font.caption
-      opacity: 0.6
+      spacing: Style.space(3)
+      opacity: link.containsMouse || link.pressed ? 1 : 0.6
+      Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
+      Label {
+        id: version
+        text: "Surface Tools " + (manifest.facts.version || "")
+        font.pixelSize: Style.font.caption
+      }
+      Icon {
+        anchors.verticalCenter: version.verticalCenter
+        text: "󰏌"
+        size: Style.font.caption
+      }
+    }
+    MouseArea {
+      id: link
+      // Small to look at, but not to hit.
+      anchors.fill: product
+      anchors.margins: -Style.space(9)
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      Accessible.role: Accessible.Link
+      Accessible.name: version.text
+      onClicked: if (manifest.facts.repository) root.card.dismissed("xdg-open " + manifest.facts.repository)
     }
     Label {
       anchors.right: parent.right

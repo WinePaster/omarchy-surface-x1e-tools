@@ -1,0 +1,54 @@
+name: Problem / 問題回報
+description: Something does not work / 有東西不能正常運作
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Chinese, whichever you prefer. 中文或英文都可以。
+
+        **Please don't post `surface-tools status --json`: it holds your last dictations.**
+        **請不要貼 `surface-tools status --json` 的輸出：裡面有你最近的聽寫內容。**
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / 發生什麼事？你預期會怎樣？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again / 怎麼重現
+      placeholder: |
+        1.
+        2.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `surface-tools doctor` / `surface-tools doctor` 的輸出
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: "Output of `surface-tools --version; omarchy version; uname -r` / 版本"
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part? / 哪個部分？
+      options:
+        - Card / 面板
+        - Rotation and tablet mode / 旋轉和平板模式
+        - On-screen keyboard / 螢幕鍵盤
+        - Brightness and power / 亮度和電源
+        - Dictation / 聽寫
+        - Face unlock / 臉部解鎖
+        - Pen and pairing / 手寫筆和配對
+        - Installing or removing / 安裝或移除
+        - Something else / 其他
+    validations:
+      required: true

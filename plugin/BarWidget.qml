@@ -9,7 +9,7 @@ import "Lock.js" as Lock
 
 BarWidget {
   id: root
-  moduleName: "m4ore.surface-tools"
+  moduleName: "omarchy-surface-x1e-tools"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 

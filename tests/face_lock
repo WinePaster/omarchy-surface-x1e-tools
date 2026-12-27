@@ -84,7 +84,7 @@ import qs.Ui
 ShellRoot {
   Lock.Service { id: lock }
   Plugin.Service { id: service }
-  PluginBarApi { id: fakeBar; pluginId: "m4ore.surface-tools"; moduleName: pluginId; sessionLocked: lock.locked }
+  PluginBarApi { id: fakeBar; pluginId: "omarchy-surface-x1e-tools"; moduleName: pluginId; sessionLocked: lock.locked }
   Item { Plugin.BarWidget { bar: fakeBar } }
   IpcHandler {
     target: "test"

@@ -299,7 +299,7 @@
   "help.power.refresh.on": "60 Hz on battery, and the former rate on power",
   "help.power.refresh.off": "leave the refresh rate alone",
   "tab.settings": "Settings",
-  "face.card.title": "Face unlock",
+  "face.card.title": "Face unlock (experimental)",
   "doctor.title": "Diagnosis",
   "doctor.fine": "All is well",
   "doctor.more": "Show everything",

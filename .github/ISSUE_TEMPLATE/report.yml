@@ -1,0 +1,15 @@
+name: It works on mine / 使用回報
+description: Tell how it runs on your machine / 告訴我們在你的電腦上用起來如何
+labels: [report]
+body:
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `surface-tools doctor` / `surface-tools doctor` 的輸出
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What works, and what is odd? / 哪些正常，哪些怪怪的？

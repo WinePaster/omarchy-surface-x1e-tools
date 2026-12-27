@@ -1,194 +1,92 @@
 # Surface Tools
 
-Tablet mode, pen, power and diagnostics for the Surface Pro 11 on [Omarchy](https://omarchy.org):
-a `surface-tools` command and a card behind one icon in the bar.
+[繁體中文](README.zh-TW.md)
 
-**For the Surface Pro 11 only**, developed on the OLED model (Snapdragon X Elite). The LCD model has another
-digitizer and is refused until someone can test it.
+Makes a Surface Pro 11 feel at home on [Omarchy](https://omarchy.org): tablet mode, an on-screen keyboard, brightness
+that follows the light, dictation that stays on the machine, and one card in the bar for all of it.
+
+![The card: its first page, power, and dictation](docs/pictures/card.en.webp)
+
+> [!WARNING]
+> **Face unlock is experimental.** Nobody has tried yet whether a photograph on paper or another person opens the
+> lock screen. It is off until you turn it on, and the password always works. Leave it off where that matters.
+
+## What it does
+
+- **Tablet mode**: take the keyboard off and the screen, touch and pen turn with the machine. Put it back and all is upright.
+- **On-screen keyboard**: comes up when you touch a text field, and types on the lock screen too.
+- **Brightness**: follows the light in the room, and learns from every change you make by hand.
+- **Battery**: charge limit, power profile, and 60 Hz while unplugged.
+- **Dictation**: hold Right Alt and talk. The speech model runs on the machine; nothing is uploaded.
+- **Pen and keyboard**: pairing and battery, and no stray marks from your hand while you write.
+- **Diagnosis**: says what is not working, and offers the repair.
+
+![The on-screen keyboard](docs/pictures/keyboard.en.webp)
+
+Where fcitx5-chewing is the input method, the keys become Zhuyin. The card and the command speak English and
+Traditional Chinese, whichever is picked in Omarchy.
+
+## What it needs
+
+- A **Surface Pro 11 with the OLED screen** (Snapdragon X Elite). It refuses to run on anything else: the LCD model has
+  another digitizer, and nobody has tested it.
+- **Omarchy**, with the Surface packages it has for this machine.
+- For dictation, 1.5 GB for the speech model. For face unlock, a 64 MB download.
+
+It has been used on one machine so far. Reports from others are welcome.
 
 ## Install
 
 ```bash
-./install.sh            # links into your home, needs no root
-surface-tools doctor    # what works, and what to do about the rest
-surface-tools fix show  # what the fixes would write to /etc
-surface-tools fix apply # asks for your password
+git clone https://github.com/WinePaster/omarchy-surface-x1e-tools
+cd omarchy-surface-x1e-tools && ./install.sh
+surface-tools doctor
 ```
 
-`./install.sh --remove` undoes the install, `surface-tools fix revert` the fixes.
+`install.sh` makes links from your home to this folder, so keep the folder, and starts a user service. `doctor` says what else there is to do.
+Dictation and face unlock are installed from the card, if you want them. To update: `git pull && ./install.sh`.
 
-## Commands
+## What it changes on your system
 
-`surface-tools help`, or `surface-tools help COMMAND`, tells the same in the language picked in Omarchy.
+The installer and daily use need no root. These ask for your password first:
 
-| Command | Does |
+| What | Writes to |
 |---|---|
-| `doctor` | Checks touch, pen, sensors, the keyboard switch and palm rejection |
-| `status [--json] [section]` | Everything the card shows |
-| `fix list\|show\|apply\|revert [name]` | `accelerometer`: lets the screen follow the sensor. `palm`: ignores the hand while the pen writes |
-| `rotate normal\|left\|right\|inverted\|cw\|ccw\|lock` | Turns the screen, touch and pen, and locks them |
-| `rotate auto` | Unlocks |
-| `tablet auto\|on\|off` | Follows the keyboard, or forces tablet mode |
-| `keyboard show\|hide\|toggle` | The on-screen keyboard |
-| `dictation on\|superwhisper\|off` | What Omarchy's dictation keys reach: our own service, Superwhisper with its text converted, or Superwhisper alone |
-| `dictation start\|stop\|toggle\|cancel` | Records, and pastes what was said |
-| `dictation enter` | Presses Enter, for a pen's button: ends a recording first, and waits for its text |
-| `dictation window` | What was dictated, the names and terms to know, and the settings |
-| `dictation again`, `history`, `import` | Pastes the last text again; prints them all; takes over Superwhisper's records |
-| `dictation transcribe FILE` | Prints the text of a sound or video file |
-| `dictation words` | Opens the file of names and terms in the editor |
-| `face install\|enroll\|test\|remove` | Learns your face with the infrared camera and tries whether it knows you |
-| `face lock on\|off` | Lets your face open the lock screen |
-| `pair pen\|keyboard\|forget-pen` | Runs Omarchy's own pairing tools |
-| `power limit on\|off\|once`, `power profile NAME` | Charge limit and power profile |
+| `surface-tools fix apply` | Two small files in `/etc`: the accelerometer and palm rejection. `fix show` prints them first |
+| `surface-tools face install` | `/usr/local/lib/surface-tools`, and the saved faces in `/var/lib/surface-tools` |
+| `surface-tools face lock on` | `/etc/pam.d/omarchy-lock-fingerprint`, a service in `/etc/systemd/system`, and `/usr/local/bin/fprintd-list` |
+| Pairing a keyboard or pen | Nothing of ours: it runs Omarchy's own tools |
 
-## How rotation works
+Dictations are kept on the machine, text and sound, in `~/.local/state/surface-tools`. How many is up to you.
+Problem reports never need them: `surface-tools status --json` prints the last few, so don't post its output.
 
-`surface-tools.service` turns the screen only while the machine is a tablet, and reads the
-accelerometer only then, since reading it keeps waking the sensor DSP. Attaching the keyboard
-puts the screen upright and unlocks it. Don't run another auto-rotation tool beside it.
-
-Beside external monitors the panel keeps its position, so a monitor placed below it may overlap
-while the screen is upright.
-
-How it learns of the keyboard and the sensor, what has gone wrong before, and how to read its log are in
-[docs/rotation.md](docs/rotation.md) (in Traditional Chinese).
-
-## The on-screen keyboard
-
-In tablet mode it comes up when a text field is touched, and goes when the field does. Zhuyin keys
-follow fcitx5-chewing on the standard layout, with the candidates above the keys. `中`/`英` switches the
-input method, and Ctrl, Alt and Super hold until the next key, so Super then Enter opens a terminal.
-The key right of the space bar drops down the same terminal as Super + `, and puts it away.
-
-It takes fcitx5's on-screen keyboard interface only while the machine is a tablet or the keyboard is
-open. Another on-screen keyboard that uses the same interface can't run beside it.
-
-On the lock screen it is always up while the machine is a tablet, and only types: no Zhuyin, Ctrl, Alt
-or Super. Omarchy's lock screen is not changed. A Hyprland layer rule, `above_lock`, puts the keyboard
-above it; any program of yours that names its layer `surface-tools-keyboard` would get the same place.
-This needs the icon in the bar, which is where Omarchy tells the plugin about the lock.
-
-It can't type at the disk password or into Omarchy's menu.
-
-After an update that adds files to `plugin/`, run `omarchy restart shell`.
-
-## Brightness and refresh rate
-
-`surface-tools brightness auto` has the panel follow the light in the room. It starts from the brightness you have, and
-learns: change the brightness by hand, leave it for 3 seconds, and that is what this much light gets from then on. More
-light never makes the screen darker. `manual` stops it, and `forget` drops what was learned
-(`~/.local/state/surface-tools/brightness.json`). The light sensor is held only while the screen is lit.
-
-`surface-tools power refresh on` slows the panel to 60 Hz on battery and brings the former rate back on power. It is applied
-live, so the rate picked in Omarchy stays what it is. Both are off at first, and are on the card: brightness on its first page, the rate under the battery.
-
-## Dictation
+## Remove it completely
 
 ```bash
-surface-tools dictation install
+surface-tools face lock off && surface-tools face uninstall   # if you installed face unlock
+surface-tools fix revert                                      # if you applied the fixes
+./install.sh --remove
+rm -r ~/.local/share/surface-tools ~/.local/state/surface-tools ~/.config/surface-tools
 ```
 
-This is also a button in the Dictation page of the card while the model is missing. `install.sh` does not do it. It
-gets the speech model (1.5 GB) and builds its engine, into `~/.local/share/surface-tools`, then takes over
-Omarchy's dictation keys and stops Superwhisper's service, as `dictation on` does. When it is interrupted,
-the download goes on where it stopped.
+The last line deletes the speech model, **every dictation you kept** and your word list.
 
-Hold Right Alt and talk, or press Alt+Space to start and again to stop; Escape drops the recording.
-The text is pasted where the cursor is, in Taiwan's characters, words and punctuation. Everything
-happens on this machine, and the microphone is open only while recording.
+## More
 
-While it records, light around the window that will get the text swells with your voice, and runs round
-faster while the words are written. It is part of the plugin (`Dictation.qml`, `Glow.qml`); without the
-plugin, Omarchy's on-screen display says the same in words.
+- [How everything works, all commands, and the tests](docs/guide.md)
+- [Report a problem or suggest something](https://github.com/WinePaster/omarchy-surface-x1e-tools/issues/new/choose)
 
-`surface-tools-dictation.service` keeps Qwen3-ASR 1.7B loaded in transcribe.cpp, on the CPU. Silero VAD
-listens along: silence never reaches the model, which would make words up, and a long dictation is
-written down part by part at its pauses, so only the last part is left to wait for.
+This is a personal project, not made or endorsed by Microsoft, Qualcomm or Omarchy.
 
-`~/.config/surface-tools/words.txt` lists names and terms, one a line; `heard => meant` replaces what is
-still wrong.
+## License
 
-Dictations are kept in `~/.local/state/surface-tools`, the text in `dictations.db` (SQLite) and the sound in
-`sound/` (FLAC, about 1 MB a minute). "Dictation settings" in the card opens a window where they can be
-searched, played, corrected and deleted, and recordings imported. A correction keeps the first text and
-offers to become a rule in `words.txt`. The window has a tab for that file, and one for how much is kept:
-at first 5000 dictations.
-
-That window is a web page (`surface_tools/history.html`) that `history.py` serves on 127.0.0.1 only while it
-is open, to the holder of a key that is new each time, so other web sites cannot read it.
-
-Where Superwhisper is installed, `surface-tools dictation superwhisper` goes back to it, as does the Dictation page of the card. It
-writes Chinese in Simplified, so its own pasting is turned off and `surface-tools.service` converts and
-pastes each text; `dictation off` leaves it alone altogether.
-
-Recording and recognition are in `surface_tools/listen.py`, the text in `text.py`, and the choice between
-the two programs in `dictation.py`.
-
-The power key and the system menu are set in your own files, `~/.config/hypr/bindings.lua` and
-`~/.config/omarchy/extensions/omarchy-menu.jsonc`, which the installer leaves alone.
-
-## Face recognition
-
-```bash
-surface-tools face install   # builds the engine, asks for your password
-surface-tools face enroll    # opens a window that tells you what to do
-```
-
-`face enroll` keeps 20 samples of the
-face from a few sides, and up to three looks, such as with and without glasses. They are lists of numbers, not
-pictures, in `/var/lib/surface-tools/face`, which only root can read; they are not encrypted beyond the disk's own
-encryption.
-
-The engine (`face/`, C++) runs as root, because the infrared light and the saved faces are root's, and the window
-(`surface_tools/face_window.py`) gets only pictures to show. It uses a route of its own to the infrared camera,
-and refuses when that is taken. The sensor meters the whole picture and burns out a face before a dark room, so the
-engine moves the sensor's exposure compensation until the face is right. The driver takes that only while the
-sensor streams.
-
-YuNet finds the face and SFace compares it, both in ncnn at full precision: at half precision the results
-differ from those of the published models. A face is the enrolled one from a likeness of 0.6 (SFace's authors
-use 0.363). `--numbers` prints what is measured.
-
-### The lock screen
-
-`surface-tools face lock on` lets the face open Omarchy's lock screen, `off` stops that, as does the Settings page of the card; it is
-off at first. **Nobody
-has tried yet whether a photograph on paper or another person opens it.** The password always works, and is the only
-way for `sudo` and the disk.
-
-Omarchy's lock screen is not changed. It has a second way in, meant for fingerprints: `/etc/pam.d/omarchy-lock-fingerprint`,
-used when `fprintd-list` names a finger. `face lock on` writes that file and an `fprintd-list` in `/usr/local/bin`,
-so the lock screen shows a fingerprint where it means a face. It refuses where a real reader is set up. PAM asks
-`surface-tools-face@.service`, which starts for each question, looks for up to 5 seconds, and says yes or no.
-
-The camera is on only while the lock screen is lit. A face counts from the first touch after 2 quiet seconds, or from 10
-seconds after locking, since whoever locks it still sits before it; the plugin (`FaceLock.qml`) keeps that time, so without the icon in
-the bar only the password works. After five strangers it takes the password too. Faces are found whichever way up the
-machine is held.
-
-Above the password the logo of Omarchy's screensaver (`~/.config/omarchy/branding/screensaver.txt`) shows how the look goes
-(`FaceScene.qml`). The unlocking plays over the desktop, so nobody waits for it, and it stands still where Hyprland's
-animations are off.
-
-## Tests
-
-```bash
-tests/run        # everything, at the same time; the keyboard tests use a private fcitx5
-tests/lock DIR   # types on a real lock screen, in a Hyprland on a hidden workspace of this one
-tests/console DIR  # window sizes beside the keyboard, in the same way
-tests/window DIR # uses the history window in a Chrome that shows nothing
-tests/face_lock DIR    # Omarchy's lock screen with a face as its second way in, as tests/lock does it
-tests/face_window DIR  # pictures of the face window, with an engine that pretends
-tests/card       # taps on the card, with a slow pretended machine
-tests/tiles DIR  # pictures of the card over the wallpaper, then taps and drags on it, as tests/lock does it
-tests/look DIR   # pictures of each page of the card and of the keyboard
-```
+[MIT](LICENSE), except for the accelerometer rule below.
 
 ## Credits
 
 The accelerometer rule and its mount matrix come from
-[GeneralPawz/sp11-sensors](https://github.com/GeneralPawz/sp11-sensors) (BSD-3-Clause).
+[GeneralPawz/sp11-sensors](https://github.com/GeneralPawz/sp11-sensors), under its
+[BSD-3-Clause license](LICENSES/sp11-sensors.txt).
 
 Dictation uses [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT),
 [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache-2.0) and

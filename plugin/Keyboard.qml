@@ -82,7 +82,7 @@ Rectangle {
   }
   function label(key) {
     if (key.value === "page") return root.symbols ? (root.zhuyin ? "ㄅㄆㄇ" : "ABC") : "?#+"
-    if (key.value === "im") return root.zhuyin ? "中" : "英"
+    if (key.value === "im") return root.zhuyin ? "中" : Commons.I18n.language.startsWith("zh") ? "英" : "EN"
     if (key.type !== "char") return key.label
     if (key.value === " ") return root.zhuyin ? "新酷音" : "English"
     if (root.zhuyin && root.shift === "" && !root.symbols && Layout.ZHUYIN[key.value]) return Layout.ZHUYIN[key.value]

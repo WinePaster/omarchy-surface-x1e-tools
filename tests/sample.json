@@ -1,0 +1,14 @@
+{
+  "device": "Surface Pro 11 (OLED)",
+  "tablet": {"posture": "laptop", "hardware_tablet": false, "active": false, "mode": "auto", "locked": false, "rotation": "normal", "accelerometer": true, "daemon": true},
+  "pairing": {"attached": true, "pens": [{"name": "Surface Slim Pen", "connected": true, "battery": 74}], "keyboards": [{"name": "Surface Pro Flex Keyboard", "connected": true, "battery": 91}], "can_pair_pen": true, "can_pair_keyboard": true},
+  "power": {"percent": 78, "state": "Discharging", "watts": 5.8, "health": 97, "cycles": 24, "battery_temp": 29.5, "hottest": 41.2, "fan": 0, "limit": "on", "limit_end": 80, "profile": "balanced", "profiles": ["power-saver", "balanced", "performance"]},
+  "screen": {"auto_brightness": true, "percent": 64, "lux": 180, "battery_refresh": true, "rate": 60, "slow_rate": 60},
+  "doctor": [{"id": "touch", "level": "ok", "fix": null}],
+  "fixes": {"accelerometer": "applied", "palm": "applied"},
+  "dictation": {"installed": true, "backend": "surface-tools", "superwhisper": false, "state": "idle", "recent": {
+    "en": [{"id": 3, "text": "Let's meet at ten and go over the drawings."}, {"id": 2, "text": "Remember to water the plants on Friday."}, {"id": 1, "text": "The new layout reads much better on a small screen."}],
+    "zh-TW": [{"id": 3, "text": "明天早上十點開會，記得帶設計圖。"}, {"id": 2, "text": "這個版面在小螢幕上好讀多了。"}, {"id": 1, "text": "幫我把 README 的安裝步驟改成三行。"}]
+  }},
+  "face": {"installed": true, "enrolled": true, "unlocks": false}
+}

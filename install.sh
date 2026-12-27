@@ -5,7 +5,7 @@
 set -euo pipefail
 here=$(realpath "$(dirname "$0")")
 command=$HOME/.local/bin/surface-tools
-plugin=$HOME/.config/omarchy/plugins/m4ore.surface-tools
+plugin=$HOME/.config/omarchy/plugins/omarchy-surface-x1e-tools
 unit=$HOME/.config/systemd/user/surface-tools.service
 dictation=$HOME/.config/systemd/user/surface-tools-dictation.service
 adapter=$HOME/.local/bin/omarchy-dictation-surface-tools
@@ -22,7 +22,7 @@ done
 if [[ ${1:-} == "--remove" ]]; then
   "$here/bin/surface-tools" dictation off 2>/dev/null || true
   systemctl --user disable --now surface-tools.service surface-tools-dictation.service 2>/dev/null || true
-  omarchy plugin disable m4ore.surface-tools || true
+  omarchy plugin disable omarchy-surface-x1e-tools || true
   rm -f "$command" "$plugin" "$unit" "$dictation" "$adapter" "$shortcuts"
   systemctl --user daemon-reload
   echo "Your words, history and the speech model stay in ~/.config, ~/.local/state and ~/.local/share/surface-tools."
@@ -41,7 +41,7 @@ ln -sfn "$here/hypr/shortcuts.lua" "$shortcuts"
 systemctl --user daemon-reload
 systemctl --user enable --now surface-tools.service
 omarchy-shell shell reloadPlugins >/dev/null 2>&1 || true
-omarchy plugin enable m4ore.surface-tools
+omarchy plugin enable omarchy-surface-x1e-tools
 # A running shell keeps its list of a plugin's files, and misses new ones.
 omarchy restart shell >/dev/null 2>&1 || true
 echo "Installed. Next: surface-tools doctor"

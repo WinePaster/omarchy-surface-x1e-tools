@@ -68,7 +68,7 @@ ShellRoot {
   property string password: ""
   Service { id: service }
   // As Omarchy's bar does it: the icon hears of the lock, and tells the service.
-  PluginBarApi { id: fakeBar; pluginId: "m4ore.surface-tools"; moduleName: pluginId; sessionLocked: lock.locked }
+  PluginBarApi { id: fakeBar; pluginId: "omarchy-surface-x1e-tools"; moduleName: pluginId; sessionLocked: lock.locked }
   Item { Plugin.BarWidget { bar: fakeBar } }
   Timer { interval: 1500; running: true; onTriggered: { service.tablet = false } }
   IpcHandler {

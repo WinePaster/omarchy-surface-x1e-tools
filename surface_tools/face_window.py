@@ -190,7 +190,7 @@ class Window(Gtk.ApplicationWindow):
 
 
 def run(strings, action, numbers, command):
-    application = Gtk.Application(application_id="m4ore.surface-tools.face")
+    application = Gtk.Application(application_id="io.github.winepaster.surface-tools.face")
 
     def activate(_application):
         if application.get_active_window():

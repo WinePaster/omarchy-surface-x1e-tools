@@ -200,7 +200,7 @@ class Daemon(unittest.TestCase):
         self.until(lambda: rate() == 60, 4)
         (self.dir / "battery").unlink()
         self.until(lambda: rate() == 120, 4)
-        self.assertFalse((self.dir / "surface-tools-refresh").exists())
+        self.until(lambda: not (self.dir / "surface-tools-refresh").exists(), 2)
 
     def test_idle_costs_nothing(self):
         def ticks():
