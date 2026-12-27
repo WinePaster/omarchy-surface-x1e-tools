@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import qs.Commons
 import qs.Commons as Commons
@@ -12,7 +13,7 @@ Item {
   property string mood: "rest"
   property string words: ""
   // Where the logo and its words end, above the password.
-  property real floor: height / 2 - 58
+  property real floor: height / 2 - 46
   signal done()
 
   readonly property bool moving: visible && !Style.reduceMotion
@@ -115,12 +116,15 @@ Item {
     curtain.text = text
   }
 
-  TextMetrics { id: row; font: faintly.font; text: "█".repeat(root.columns) }
+  // Whole pixels, and less than a block fills (its height comes rounded up), or lines show between the letters.
+  readonly property int pace: Math.max(1, Math.floor(cell.advanceWidth))
+  readonly property int rise: Math.max(1, Math.floor(cell.tightBoundingRect.height) - 1)
+  TextMetrics { id: cell; font.family: Style.font.family; font.pixelSize: root.letter; text: "█" }
+  readonly property int letter: Math.max(4, Math.min(15, Math.floor(root.width * 0.8 / root.columns / 0.6)))
   TextMetrics { id: block; font.family: Style.font.family; font.pixelSize: 26; text: "█" }
   component Letters: Text {
     textFormat: Text.PlainText
     font.family: Style.font.family
-    font.pixelSize: Math.max(4, Math.min(14, Math.floor(root.width * 0.8 / root.columns / 0.6)))
   }
 
   Item {
@@ -141,10 +145,19 @@ Item {
     id: stage
     anchors.horizontalCenter: parent.horizontalCenter
     y: root.floor - height
-    width: row.advanceWidth + 48
-    height: row.height * root.rows.length + label.implicitHeight + 36
+    width: root.pace * root.columns + 48
+    height: root.rise * root.rows.length + label.implicitHeight + 60
 
     transform: Translate { id: aside }
+    // Keeps the letters apart from any wallpaper, without a box behind them.
+    layer.enabled: true
+    layer.effect: MultiEffect {
+      shadowEnabled: true
+      shadowColor: Commons.Color.background
+      shadowBlur: 1
+      blurMax: 24
+      shadowOpacity: 0.75
+    }
     // As the password's own shake.
     SequentialAnimation {
       id: shake
@@ -155,23 +168,25 @@ Item {
       NumberAnimation { target: aside; property: "x"; to: 0; duration: 40; easing.type: Easing.OutQuad }
     }
 
-    Rectangle {
-      anchors.fill: parent
-      visible: root.mood !== "yes"
-      color: Commons.Color.lock.background
-      radius: Style.cornerRadius
+    component Logo: Letters {
+      x: 24; y: 24
+      font.pixelSize: root.letter
+      font.letterSpacing: root.pace - cell.advanceWidth
+      lineHeightMode: Text.FixedHeight
+      lineHeight: root.rise
     }
-    Letters { id: faintly; x: 24; y: 12; color: root.ink; opacity: 0.4 }
-    Letters { id: plainly; x: 24; y: 12; color: root.ink }
-    Letters { id: brightly; x: 24; y: 12; color: Commons.Color.accent }
+    // As one picture, or the rows would show where they overlap.
+    Logo { id: faintly; color: root.ink; opacity: 0.45; layer.enabled: true }
+    Logo { id: plainly; color: root.ink }
+    Logo { id: brightly; color: Commons.Color.accent }
     PlainText {
       id: label
       visible: root.mood !== "yes"
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.bottom: parent.bottom
-      anchors.bottomMargin: 12
+      anchors.bottomMargin: 24
       text: root.words
-      color: root.ink
+      color: Commons.Color.lock.text
       font.pixelSize: Style.font.heading
     }
   }
