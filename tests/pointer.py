@@ -13,7 +13,7 @@ LETTERS = [
     [("Tab", 1.5)] + [(c, 1) for c in "qwertyuiop[]"],
     [("im", 1)] + [(c, 1) for c in "asdfghjkl;'"] + [("Return", 1.5)],
     [("shift", 2)] + [(c, 1) for c in "zxcvbnm,./"] + [("shift", 1.5)],
-    [("page", 1.5), ("ctrl", 1), ("super", 1), ("alt", 1), (" ", 4), ("Left", 1), ("Down", 1), ("Up", 1), ("Right", 1), ("hide", 1)],
+    [("page", 1.5), ("ctrl", 1), ("super", 1), ("alt", 1), (" ", 3), ("terminal", 1), ("Left", 1), ("Down", 1), ("Up", 1), ("Right", 1), ("hide", 1)],
 ]
 SYMBOLS = [
     [(c, 1) for c in "!@#$%^&*()_+"] + [("BackSpace", 1.5)],

@@ -17,6 +17,7 @@ Rectangle {
   property bool asleep: false
   signal send(string line)
   signal dismissed()
+  signal terminal()
 
   property bool symbols: false
   // "" (off), "once" (until the next key) or "locked".
@@ -59,6 +60,8 @@ Rectangle {
       root.symbols = !root.symbols
     } else if (key.value === "im") {
       root.send("im")
+    } else if (key.value === "terminal") {
+      root.terminal()
     } else if (key.value === "hide") {
       root.dismissed()
     }

@@ -53,6 +53,7 @@ How it learns of the keyboard and the sensor, what has gone wrong before, and ho
 In tablet mode it comes up when a text field is touched, and goes when the field does. Zhuyin keys
 follow fcitx5-chewing on the standard layout, with the candidates above the keys. `中`/`英` switches the
 input method, and Ctrl, Alt and Super hold until the next key, so Super then Enter opens a terminal.
+The key right of the space bar drops down the same terminal as Super + `, and puts it away.
 
 It takes fcitx5's on-screen keyboard interface only while the machine is a tablet or the keyboard is
 open. Another on-screen keyboard that uses the same interface can't run beside it.

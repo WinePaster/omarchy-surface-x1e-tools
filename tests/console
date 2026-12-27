@@ -128,6 +128,11 @@ less=$(height 1)
 check "other windows make room" "$((less < full && less > full / 2))" 1
 console
 check "a terminal opened beside the keyboard is as large" "$(height special:qconsole)" "$half"
+press terminal
+check "the terminal key puts it away" "$(hyprctl monitors -j | jq -r '.[0].specialWorkspace.name')" ""
+press terminal; sleep 1
+check "and drops it down" "$(hyprctl monitors -j | jq -r '.[0].specialWorkspace.name')" "special:qconsole"
+check "at the same size" "$(height special:qconsole)" "$half"
 console
 check "the room comes back when it closes" "$(height 1)" "$less"
 ask keyboard off

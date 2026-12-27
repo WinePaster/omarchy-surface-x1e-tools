@@ -38,7 +38,7 @@ function action(value, label, units) { return { type: "action", value: value, la
 
 var BOTTOM = [
   action("page", "", 1.5), action("ctrl", "Ctrl", 1), action("super", "󰖳", 1), action("alt", "Alt", 1),
-  { type: "char", value: " ", units: 4 },
+  { type: "char", value: " ", units: 3 }, action("terminal", "󰆍", 1),
   key("Left", "←", 1, true), key("Down", "↓", 1, true), key("Up", "↑", 1, true), key("Right", "→", 1, true),
   action("hide", "󰌐", 1)
 ]

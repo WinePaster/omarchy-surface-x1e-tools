@@ -145,6 +145,7 @@ Item {
       candidates: root.locked ? root.nothing : root.candidates
       onSend: function(line) { if (bridge.running) bridge.write(line + "\n") }
       onDismissed: root.hide()
+      onTerminal: Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.workspace.toggle_special('qconsole')"])
     }
   }
 }
