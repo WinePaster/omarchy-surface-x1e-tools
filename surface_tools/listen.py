@@ -4,7 +4,8 @@ surface-tools-dictation.service, which keeps the speech model at hand.
 The microphone is open only during a dictation. Silero VAD listens along, for two reasons:
 Qwen3-ASR makes words up when nobody speaks, so silence never reaches it, and in a long
 dictation each part is written down at a pause while the next is being spoken, so that only
-the last part is left to wait for. Nothing leaves the machine.
+the last part is left to wait for. That one is begun at every short pause already, as a draft, which
+is of use when nothing more is said. Nothing leaves the machine.
 
 Commands on the socket, one a connection, answered with one line of JSON:
   start | stop | toggle | cancel | finish | again | status | transcribe PATH
@@ -109,14 +110,21 @@ class Parts:
             return self.cut()
         return None
 
+    def resting(self):
+        """Whether cut() would return the same from now on, unless more is said."""
+        return self.first is not None and self.spoken >= MIN_SPOKEN and self.frames - self.last > PADDING
+
+    def pending(self):
+        start, end = max(self.first - PADDING, self.offset), self.last + 1 + PADDING
+        return self.audio[(start - self.offset) * FRAME:(end - self.offset) * FRAME]
+
     def cut(self):
         """What was said since the last cut, or None."""
         if self.first is None:
             return None
-        start, end = max(self.first - PADDING, self.offset), self.last + 1 + PADDING
-        part = self.audio[(start - self.offset) * FRAME:(end - self.offset) * FRAME]
+        part = self.pending()
         enough = self.spoken >= MIN_SPOKEN
-        end = min(end, self.frames)
+        end = min(self.last + 1 + PADDING, self.frames)
         del self.audio[:(end - self.offset) * FRAME]
         self.offset = end
         self.reset()
@@ -151,6 +159,8 @@ class Recording(threading.Thread):
         self.cancelled = False
         self.failed = False
         self.texts = []
+        self.draft = None    # The sound since the last cut, when it may be a whole part.
+        self.drafted = None  # (sound, text)
         self.sound = array.array("f")
         self.seconds = 0.0
         self.ended_at = None
@@ -196,12 +206,18 @@ class Recording(threading.Thread):
                 self.service.tell(level=loudness(samples))
             part = parts.feed(samples)
             if part:
-                self.service.parts.put((self, part))
+                self.service.parts.put((self, part, False))
+                self.draft = None
+            elif not parts.resting():
+                self.draft = None
+            elif self.draft is None:
+                self.draft = parts.pending()
+                self.service.parts.put((self, self.draft, True))
             if self.seconds >= LONGEST_S:
                 self.ending.set()
         part = parts.cut()
         if part and not self.cancelled:
-            self.service.parts.put((self, part))
+            self.service.parts.put((self, part, False))
 
 
 # The service
@@ -237,7 +253,7 @@ class Service:
         self.recording = None
         self.writing = 0
         self.watchers = []
-        self.parts = queue.Queue()
+        self.parts = queue.Queue()  # (recording, sound or None at its end, whether that is a draft)
         threading.Thread(target=self.write, daemon=True).start()
 
     def show(self, what):
@@ -352,16 +368,26 @@ class Service:
         with self.lock:
             self.release(recording)  # When it ended by itself.
         self.show("closed" if recording.cancelled else "writing")
-        self.parts.put((recording, None))
+        self.parts.put((recording, None, False))
+
+    def write_part(self, recording, sound):
+        if recording.drafted and recording.drafted[0] == sound:
+            return recording.drafted[1]
+        return self.engine.write(sound, words.load()[0])
 
     def write(self):
         while True:
-            recording, part = self.parts.get()
+            recording, part, draft = self.parts.get()
             try:
                 if part is None:
                     self.deliver(recording)
-                elif not recording.cancelled:
-                    recording.texts.append(self.engine.write(part, words.load()[0]))
+                elif recording.cancelled:
+                    pass
+                elif draft:
+                    if recording.draft is part:  # Speech has not gone on before its turn came.
+                        recording.drafted = (part, self.engine.write(part, words.load()[0]))
+                else:
+                    recording.texts.append(self.write_part(recording, part))
             except Exception as error:
                 recording.failed = True
                 self.show("failed")

@@ -40,13 +40,15 @@ class Engine:
 
     def __init__(self):
         self.terms = []
+        self.written = []
 
     def listener(self):
         return judge()
 
     def write(self, samples, terms):
         self.terms = terms
-        return f"聽{round(sum(samples) / listen.FRAME)}"
+        self.written.append(round(sum(samples) / listen.FRAME))
+        return f"聽{self.written[-1]}"
 
 
 class Cutting(unittest.TestCase):
@@ -74,6 +76,19 @@ class Cutting(unittest.TestCase):
         parts = listen.Parts(judge())
         parts.feed(sound((0, 500), (1, 50), (0, 15)))
         self.assertEqual(len(parts.cut()) // listen.FRAME, 50 + 2 * listen.PADDING)
+
+
+    def test_a_draft_is_what_the_cut_will_be(self):
+        parts, drafts = listen.Parts(judge()), []
+        samples = sound((0, 20), (1, 60), (0, 7), (1, 30), (0, 60))
+        for start in range(0, len(samples), 700):
+            self.assertIsNone(parts.feed(samples[start:start + 700]))
+            if parts.resting():
+                drafts.append(parts.pending())
+        self.assertGreater(len(drafts), 10)
+        part = parts.cut()
+        self.assertTrue(all(draft == part for draft in drafts))
+        self.assertFalse(parts.resting())
 
 
 class Words(unittest.TestCase):
@@ -151,6 +166,7 @@ class Dictating(unittest.TestCase):
         pathlib.Path(path).write_bytes(sound(*parts).tobytes())
         self.microphone = subprocess.Popen(["tail", "-c", "+1", "-f", path], stdout=subprocess.PIPE)
         self.addCleanup(self.close, self.microphone)
+        return path
 
     @staticmethod
     def close(microphone):
@@ -222,6 +238,24 @@ class Dictating(unittest.TestCase):
         self.service.answer("stop")
         self.until(lambda: self.service.status() == "idle")
         self.assertEqual(self.pasted, ["聽40", "聽70"])
+
+    def test_what_was_drafted_at_the_last_pause_is_not_written_again(self):
+        self.hear((1, 40), (0, 20))
+        self.service.answer("start")
+        self.until(lambda: self.service.recording.drafted)
+        self.assertEqual(self.pasted, [])
+        self.service.answer("stop")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual((self.pasted, self.service.engine.written), (["聽40"], [40]))
+
+    def test_a_draft_is_dropped_when_speech_goes_on(self):
+        self.hear((1, 40), (0, 20), (1, 30), (0, 20))
+        self.service.answer("start")
+        self.until(lambda: self.service.recording.seconds > 3 and self.service.recording.drafted)
+        self.until(lambda: self.service.recording.drafted[1] == "聽70")
+        self.service.answer("stop")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual(self.pasted, ["聽70"])
 
     def test_a_watcher_sees_it_and_may_leave(self):
         here, there = socket.socketpair()
