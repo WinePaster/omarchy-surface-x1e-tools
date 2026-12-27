@@ -13,6 +13,7 @@ Item {
   property string tab: "tablet"
   property var info: null
   property string problem: ""
+  property int unread: 0  // Readings that failed since the last good one.
   readonly property var tablet: info && info.tablet ? info.tablet : ({})
   readonly property var pairing: info && info.pairing ? info.pairing : ({ pens: [], keyboards: [] })
   readonly property var power: info && info.power ? info.power : ({ profiles: [] })
@@ -47,8 +48,12 @@ Item {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        try { root.info = JSON.parse(text) } catch (error) { root.problem = strings.t("error.status") }
+        try { root.info = JSON.parse(text); root.unread = 0 } catch (error) { root.unread++ }
       }
+    }
+    stderr: StdioCollector { id: readerErrors; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) console.warn("surface-tools status:", exitCode, readerErrors.text.trim().slice(-600))
     }
   }
 
@@ -410,12 +415,13 @@ Item {
     }
 
     PlainText {
-      visible: root.problem !== ""
+      visible: text !== ""
       width: parent.width
       wrapMode: Text.WordWrap
       maximumLineCount: 4
       color: Commons.Color.urgent
-      text: root.problem
+      // One failed reading says nothing: the next comes in three seconds.
+      text: root.problem || (root.unread > 1 ? strings.t("error.status") : "")
     }
   }
 }

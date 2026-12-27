@@ -25,7 +25,7 @@ def run(*command, timeout=10, stdin=None):
     """Returns (exit code, stdout, stderr); a missing command is exit code 127."""
     try:
         done = subprocess.run(command, input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,
-                              capture_output=True, text=True, timeout=timeout)
+                              capture_output=True, text=True, errors="replace", timeout=timeout)
         return done.returncode, done.stdout.strip(), done.stderr.strip()
     except FileNotFoundError:
         return 127, "", f"{command[0]}: not found"

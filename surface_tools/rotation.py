@@ -25,9 +25,12 @@ def hyprctl_json(what):
     if code != 0:
         raise RotationError(err or out or "hyprctl failed")
     try:
-        return json.loads(out)
+        found = json.loads(out)
     except ValueError as error:
         raise RotationError(f"hyprctl {what}: {error}") from error
+    if found is None:
+        raise RotationError(f"hyprctl {what}: nothing")
+    return found
 
 
 def panel(profile, monitors=None):
