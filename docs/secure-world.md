@@ -1,10 +1,10 @@
 # 安全區（QTEE）與 TPM：測試記錄
 
-適用機型：Surface Pro 11 OLED（`microsoft,denali-oled`，X1E80100），核心 7.3.8-26-omarchy。
-最後更新：2026-12-27。
+適用機型：Surface Pro 11 OLED（`microsoft,denali-oled`，X1E80100），核心 7.3.8-26-omarchy（TPM 用 7.3.8-37-omarchy 測試）。
+最後更新：2026-12-28。
 
-**結論：Linux 連得上 Qualcomm 安全區，但我們自己的程式放不進去。要用硬體保護金鑰，剩下的路是 TPM，
-要等核心 7.3.8-34 以上。**
+**結論：Linux 連得上 Qualcomm 安全區，但我們自己的程式放不進去。要用硬體保護金鑰，剩下的路是 TPM：
+一次性開機測試時可以讀取，但平常的系統還沒有打開。**
 
 ## Qualcomm 安全區
 
@@ -47,12 +47,25 @@ sudo /tmp/qtee/try /tmp/qtee/*.mbn
 
 ## TPM
 
-這台的 TPM 是 Microsoft Pluton，核心有驅動，但 device tree 把它設成 `disabled`，所以沒有 `/dev/tpm*`。
+這台的 TPM 是 Microsoft Pluton，核心有驅動，但 device tree 把它設成 `disabled`，所以平常沒有 `/dev/tpm*`。
 
-- **等核心 7.3.8-34 以上**：較舊的核心可能在開機時卡死（[omarchy-pkgs #6528](https://github.com/omacom/omarchy-pkgs/pull/6528)）。
-- Surface Pro 11 LCD 有人實測可用（[#6729](https://github.com/omacom/omarchy-pkgs/pull/6729)），OLED 還沒查到有人測過。
-- 會寫入韌體的儲存區，沒有測過的還原方法。這台的 BitLocker 已經關閉。
-- 第一次用一次性的開機項目測，不改預設的開機項目。
+2026-12-28 用一次性的開機項目測過一次，開機約兩分鐘。核心是 7.3.8-37，在 OLED 的 device tree 加上和 LCD 機型
+（[omarchy-pkgs #6729](https://github.com/omacom/omarchy-pkgs/pull/6729)）相同的設定：
+
+| 測試 | 結果 |
+|---|---|
+| `/dev/tpm0`、`/dev/tpmrm0` | 有，TPM 2.0，驅動是 `tpm_qcom_spss` |
+| 讀取 SHA-256 PCR 0 和 7 | 成功，不是空值 |
+| `systemd-analyze has-tpm2` | `yes`，五項都有 |
+| 核心紀錄 | 沒有 SPSS 或 TPM 的警告、錯誤或逾時 |
+
+這次只有讀取，systemd 會寫入 TPM 的服務都先關掉。**還沒測：**睡眠、第二次開機、長時間使用、存放和取回金鑰，
+也沒有檢查韌體有沒有自己寫入儲存區。結果已回報：
+[#6729 的留言](https://github.com/omacom/omarchy-pkgs/pull/6729#issuecomment-8127465440)。
+
+- **需要核心 7.3.8-34 以上**：較舊的核心可能在開機時卡死（[#6528](https://github.com/omacom/omarchy-pkgs/pull/6528)）。
+- 等 Omarchy 在 OLED 的 device tree 打開它，才適合做功能；#6729 只打開 LCD 機型。
+- TPM 會寫入韌體的儲存區，沒有測過的還原方法。這台的 BitLocker 已經關閉。
 - TPM 只保管金鑰，不能比對臉。最有用的地方是磁碟的「TPM + PIN」解鎖。
 
 ## 參考
