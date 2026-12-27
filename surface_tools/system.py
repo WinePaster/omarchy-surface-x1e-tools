@@ -42,9 +42,9 @@ def hwmon(name):
 
 
 class Settings:
-    """The rotation lock, kept in one JSON file that the CLI writes and the daemon reads."""
+    """What the user chose, kept in one JSON file that the CLI writes and the daemon reads."""
 
-    DEFAULTS = {"locked": None, "tablet": "auto"}
+    DEFAULTS = {"locked": None, "tablet": "auto", "auto_brightness": False, "battery_refresh": False}
 
     def __init__(self, path=None):
         state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
@@ -62,6 +62,9 @@ class Settings:
             result["locked"] = saved["locked"]
         if saved.get("tablet") in ("auto", "on", "off"):
             result["tablet"] = saved["tablet"]
+        for name in ("auto_brightness", "battery_refresh"):
+            if type(saved.get(name)) is bool:
+                result[name] = saved[name]
         return result
 
     def save(self, **changes):

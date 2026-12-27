@@ -290,5 +290,17 @@
   "face.card.lock": "Unlock the screen with",
   "face.card.on": "Face or password",
   "face.card.off": "Password only",
-  "face.card.how": "Touch the machine and look at the camera. Right after locking, leave it alone for 2 seconds first."
+  "face.card.how": "Touch the machine and look at the camera. Right after locking, leave it alone for 2 seconds first.",
+  "screen.brightness": "Brightness",
+  "screen.brightness.auto": "Follows the light",
+  "screen.brightness.manual": "By hand",
+  "screen.battery": "Screen refresh on battery",
+  "screen.battery.off": "Unchanged",
+  "help.brightness": "let the screen follow the light in the room",
+  "help.brightness.auto": "follow the light, and learn from every change by hand",
+  "help.brightness.manual": "leave the brightness alone",
+  "help.brightness.forget": "forget what was learned",
+  "help.power.refresh": "slow the screen down to 60 Hz on battery",
+  "help.power.refresh.on": "60 Hz on battery, and the former rate on power",
+  "help.power.refresh.off": "leave the refresh rate alone"
 }

@@ -3,6 +3,7 @@
   "name": "Surface Pro 11 (OLED)",
   "compatible": ["microsoft,denali-oled"],
   "panel": "^eDP-[0-9]+$",
+  "backlight": "dp_aux_backlight",
   "touch": ["iptsd-virtual-touchscreen-045e:0c83", "spi-045e:0c83-touchscreen"],
   "pen": ["iptsd-virtual-stylus-045e:0c83", "spi-045e:0c83-stylus"],
   "posture": {

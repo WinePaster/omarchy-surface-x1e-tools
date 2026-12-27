@@ -1,0 +1,91 @@
+"""The curve of light and brightness, and the choice of a refresh rate."""
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from surface_tools import brightness, refresh
+
+MONITOR = {"width": 2880, "height": 1920, "refreshRate": 120.0,
+           "availableModes": ["2880x1920@120.00Hz", "2880x1920@60.00Hz", "1920x1080@50.00Hz", "2880x1920@24.00Hz"]}
+
+
+class Curve(unittest.TestCase):
+    def test_more_light_is_never_darker_whatever_was_learned(self):
+        points = brightness.CURVE
+        for lux, chosen in ((200, 0.63), (5, 0.9), (3000, 0.2), (0, 0.0), (90000, 1.0), (40, 0.5)):
+            points = brightness.learn(points, brightness.scale(lux), chosen)
+            levels = [brightness.level(points, x / 20) for x in range(110)]
+            self.assertEqual(levels, sorted(levels))
+            self.assertAlmostEqual(brightness.level(points, brightness.scale(lux)), max(chosen, 0.01), delta=0.01)
+            self.assertGreaterEqual(min(levels), brightness.LEAST)
+
+
+class Follower(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.memory = brightness.Memory(f"{directory.name}/state/brightness.json")
+        self.clock = 0
+
+    def run_for(self, follower, seconds, lux, now_at):
+        """Returns the brightness after so many seconds, and when it changed."""
+        changed = []
+        for _ in range(seconds):
+            self.clock += 1
+            want = follower.tick(lux, now_at, self.clock)
+            if want is not None:
+                now_at = follower.known = want
+                changed.append(self.clock)
+        return now_at, changed
+
+    def test_turning_it_on_changes_nothing(self):
+        self.assertEqual((0.63, []), self.run_for(brightness.Follower(self.memory), 30, 193, 0.63))
+
+    def test_follows_the_light_but_not_a_hand(self):
+        follower = brightness.Follower(self.memory)
+        now_at, _ = self.run_for(follower, 5, 193, 0.63)
+        self.assertEqual((now_at, []), self.run_for(follower, 3, 4, now_at))  # A hand over the sensor.
+        self.assertEqual((now_at, []), self.run_for(follower, 8, 193, now_at))
+        dark, changed = self.run_for(follower, 20, 4, now_at)
+        self.assertLess(dark, 0.35)
+        self.assertGreaterEqual(changed[0] - self.clock + 20, brightness.DARKER_S)
+        start = self.clock
+        bright, changed = self.run_for(follower, 20, 8000, dark)
+        self.assertGreater(bright, 0.85)
+        self.assertLessEqual(changed[0] - start, 4)
+
+    def test_learns_from_a_change_by_hand_and_keeps_it(self):
+        follower = brightness.Follower(self.memory)
+        self.run_for(follower, 5, 193, 0.63)
+        self.assertEqual((0.4, []), self.run_for(follower, 20, 193, 0.4))
+        again = brightness.Follower(self.memory)
+        now_at, changed = self.run_for(again, 5, 193, 0.8)
+        self.assertAlmostEqual(0.4, now_at, delta=0.02)
+        self.assertEqual(self.clock - 4, changed[0])  # At the first look: the room may be another one.
+
+    def test_a_broken_memory_is_none(self):
+        self.memory.save([(0, 0.5), (1, 0.2)])
+        self.assertIsNone(self.memory.load())
+        self.memory.save("x")
+        self.assertIsNone(self.memory.load())
+
+
+class Rate(unittest.TestCase):
+    def test_down_on_battery_and_back(self):
+        slow = {**MONITOR, "refreshRate": 60.0}
+        self.assertEqual((60.0, 120.0), refresh.decide(MONITOR, True, None))
+        self.assertEqual((None, 120.0), refresh.decide(slow, True, 120.0))
+        self.assertEqual((120.0, None), refresh.decide(slow, False, 120.0))
+
+    def test_leaves_what_the_user_chose(self):
+        slow = {**MONITOR, "refreshRate": 60.0}
+        self.assertEqual((None, None), refresh.decide(slow, True, None))
+        self.assertEqual((None, None), refresh.decide(slow, False, None))
+        self.assertEqual((None, None), refresh.decide(MONITOR, False, 120.0))
+        self.assertEqual((None, None), refresh.decide({**MONITOR, "availableModes": []}, True, None))
+
+
+if __name__ == "__main__":
+    unittest.main()

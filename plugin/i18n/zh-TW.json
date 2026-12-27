@@ -290,5 +290,17 @@
   "face.card.lock": "解鎖螢幕的方式",
   "face.card.on": "臉部或密碼",
   "face.card.off": "只用密碼",
-  "face.card.how": "碰一下電腦並看著鏡頭就會解鎖。剛鎖定時要先停手 2 秒。"
+  "face.card.how": "碰一下電腦並看著鏡頭就會解鎖。剛鎖定時要先停手 2 秒。",
+  "screen.brightness": "螢幕亮度",
+  "screen.brightness.auto": "跟著環境光",
+  "screen.brightness.manual": "手動",
+  "screen.battery": "用電池時的螢幕更新率",
+  "screen.battery.off": "不變",
+  "help.brightness": "讓螢幕亮度跟著環境光",
+  "help.brightness.auto": "跟著環境光，並從你每次手動調整學習",
+  "help.brightness.manual": "不自動調整亮度",
+  "help.brightness.forget": "忘記學到的偏好",
+  "help.power.refresh": "用電池時把螢幕降到 60 Hz",
+  "help.power.refresh.on": "用電池時 60 Hz，接上電源恢復原本的更新率",
+  "help.power.refresh.off": "不改變更新率"
 }

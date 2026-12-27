@@ -3,7 +3,7 @@ import glob
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import device, dictation, face, fixes, listen, rotation, store, system
+from . import device, dictation, face, fixes, listen, refresh, rotation, store, system
 
 BATTERY = "/sys/class/power_supply/qcom-battmgr-bat"
 SENSOR_PROXY = ("net.hadess.SensorProxy", "/net/hadess/SensorProxy", "net.hadess.SensorProxy")
@@ -98,6 +98,24 @@ def dictated():
     }
 
 
+def screen(profile, settings):
+    path = f"/sys/class/backlight/{profile['backlight']}"
+    now, most = system.read_int(f"{path}/brightness"), system.read_int(f"{path}/max_brightness")
+    try:
+        monitor = rotation.panel(profile)
+    except rotation.RotationError:
+        monitor = None
+    return {
+        "auto_brightness": settings["auto_brightness"],
+        "percent": round(100 * now / most) if most and now is not None else None,
+        # The sensor measures only while the service holds it.
+        "lux": float(sensor("LightLevel") or 0) if settings["auto_brightness"] else None,
+        "battery_refresh": settings["battery_refresh"],
+        "rate": round(monitor["refreshRate"]) if monitor else None,
+        "slow_rate": round(refresh.slowest(monitor) or 0) or None if monitor else None,
+    }
+
+
 def service_active(pattern):
     out = system.run("systemctl", "list-units", "--state=active", "--plain", "--no-legend", pattern)[1]
     return bool(out)
@@ -128,7 +146,7 @@ def doctor(profile):
             for name, good, bad in checks]
 
 
-SECTIONS = ("tablet", "pairing", "power", "doctor", "fixes", "dictation", "face")
+SECTIONS = ("tablet", "pairing", "power", "screen", "doctor", "fixes", "dictation", "face")
 
 
 def collect(profile, settings, sections=SECTIONS):
@@ -136,6 +154,7 @@ def collect(profile, settings, sections=SECTIONS):
         "tablet": lambda: tablet(profile, settings),
         "pairing": lambda: pairing(profile),
         "power": lambda: power(profile),
+        "screen": lambda: screen(profile, settings),
         "doctor": lambda: doctor(profile),
         "dictation": dictated,
         "face": lambda: {"installed": face.installed(), "enrolled": face.enrolled(), "unlocks": face.unlocks()},

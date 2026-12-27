@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-from . import __version__, daemon, device, dictation, face, fixes, history, keyboard, listen, rotation, status, store, system, text, words
+from . import __version__, brightness, daemon, device, dictation, face, fixes, history, keyboard, listen, rotation, status, store, system, text, words
 
 I18N = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "plugin", "i18n")
 MARKS = {"ok": "\033[32m✓\033[0m", "warn": "\033[33m!\033[0m", "fail": "\033[31m✗\033[0m"}
@@ -192,7 +192,22 @@ def cmd_face(profile, args):
     return 0
 
 
+def cmd_brightness(profile, args):
+    if args.action == "forget":
+        brightness.Memory().forget()
+        # A running service has the curve in its head.
+        system.run("systemctl", "--user", "try-restart", "surface-tools.service")
+    else:
+        system.Settings().save(auto_brightness=args.action == "auto")
+        poke()
+    return 0
+
+
 def cmd_power(profile, args):
+    if args.what == "refresh":
+        system.Settings().save(battery_refresh=args.value == "on")
+        poke()
+        return 0
     command = ("omarchy-powerprofiles-set", "autodetect", args.value) if args.what == "profile" \
         else ("omarchy-battery-limit", args.value)
     code, out, err = system.run(*command, timeout=30)
@@ -259,9 +274,11 @@ def parser():
     command.add_argument("value", nargs="?", metavar="on|off", choices=["on", "off"], help=t("face.value"))
     command.add_argument("--numbers", action="store_true", help=t("face.numbers"))
     add("pair", cmd_pair, "pen", "keyboard", "forget-pen", dest="what")
+    add("brightness", cmd_brightness, "auto", "manual", "forget")
     kinds = add("power", cmd_power).add_subparsers(dest="what", required=True, metavar=t("choice"), title=t("commands"))
     add("limit", None, "on", "off", "once", to=kinds, key="power.limit", dest="value")
     add("profile", None, "power-saver", "balanced", "performance", to=kinds, key="power.profile", dest="value")
+    add("refresh", None, "on", "off", to=kinds, key="power.refresh", dest="value")
     command = add("fix", cmd_fix, "list", "show", "apply", "revert")
     command.add_argument("name", nargs="?", metavar=t("name"), help=t("fix.name"))
     add("daemon", lambda profile, args: daemon.main(profile))

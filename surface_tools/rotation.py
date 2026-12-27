@@ -63,6 +63,12 @@ def build_lua(monitor, inputs, transform, alone):
     return "\n".join(lines)
 
 
+def evaluate(lua):
+    code, out, err = system.run("hyprctl", "eval", lua)
+    if code != 0 or out != "ok":
+        raise RotationError(out or err or "hyprctl eval failed")
+
+
 # Lets Omarchy's lock screen be typed on: 2 draws the layer above it and lets it be touched.
 KEYBOARD_ABOVE_LOCK = ('hl.layer_rule({ name = "surface-tools-keyboard", '
                        'match = { namespace = "^surface-tools-keyboard$" }, above_lock = 2 })')
@@ -82,9 +88,7 @@ def announce(switch, command):
     binds = " ".join(f'hl.bind("switch:{way}:{switch}", hl.dsp.exec_cmd("{command}"), {{ locked = true }})'
                      for way in ("on", "off"))
     lua = f"{KEYBOARD_ABOVE_LOCK} if not surface_tools_switch then {binds} surface_tools_switch = true end"
-    code, out, err = system.run("hyprctl", "eval", lua)
-    if code != 0 or out != "ok":
-        raise RotationError(out or err or "hyprctl eval failed")
+    evaluate(lua)
 
 
 def current(profile):
@@ -100,8 +104,10 @@ def apply(profile, transform):
         return False
     # Every name in the profile, present or not: iptsd's devices come and go with
     # it, and Hyprland applies the setting when they return.
-    lua = build_lua(monitor, profile["touch"] + profile["pen"], transform, len(monitors) == 1)
-    code, out, err = system.run("hyprctl", "eval", lua)
-    if code != 0 or out != "ok":
-        raise RotationError(out or err or "hyprctl eval failed")
+    evaluate(build_lua(monitor, profile["touch"] + profile["pen"], transform, len(monitors) == 1))
     return True
+
+
+def set_monitor(monitor, alone):
+    """Applies what is in a monitor's description, such as another refresh rate."""
+    evaluate(build_lua(monitor, [], monitor.get("transform", 0), alone))

@@ -18,6 +18,7 @@ Item {
   readonly property var pairing: info && info.pairing ? info.pairing : ({ pens: [], keyboards: [] })
   readonly property var power: info && info.power ? info.power : ({ profiles: [] })
   readonly property var dictation: info && info.dictation ? info.dictation : ({ recent: [] })
+  readonly property var display: info && info.screen ? info.screen : ({})
   readonly property var face: info && info.face ? info.face : ({})
   readonly property var checks: info && info.doctor ? info.doctor : []
 
@@ -287,6 +288,46 @@ Item {
             text: modelData === "on" ? root.reading(root.power.limit_end, "%") : strings.t("power.limit." + modelData)
             selected: root.power.limit === modelData
             onClicked: root.act(["power", "limit", modelData])
+          }
+        }
+      }
+    }
+
+    // Screen, below the power
+    Column {
+      visible: root.tab === "power" && root.info !== null
+      width: parent.width
+      spacing: Style.space(10)
+
+      PanelSectionHeader { text: strings.t("screen.brightness"); foreground: Commons.Color.popups.text }
+      Row {
+        id: brightnesses
+        width: parent.width
+        spacing: Style.space(6)
+        Repeater {
+          model: ["auto", "manual"]
+          delegate: TouchButton {
+            required property string modelData
+            width: (brightnesses.width - brightnesses.spacing) / 2
+            text: strings.t("screen.brightness." + modelData)
+            selected: root.display.auto_brightness === (modelData === "auto")
+            onClicked: if (!selected) root.act(["brightness", modelData])
+          }
+        }
+      }
+      PanelSectionHeader { text: strings.t("screen.battery"); foreground: Commons.Color.popups.text }
+      Row {
+        id: rates
+        width: parent.width
+        spacing: Style.space(6)
+        Repeater {
+          model: ["on", "off"]
+          delegate: TouchButton {
+            required property string modelData
+            width: (rates.width - rates.spacing) / 2
+            text: modelData === "on" ? root.reading(root.display.slow_rate, " Hz") : strings.t("screen.battery.off")
+            selected: root.display.battery_refresh === (modelData === "on")
+            onClicked: if (!selected) root.act(["power", "refresh", modelData])
           }
         }
       }
