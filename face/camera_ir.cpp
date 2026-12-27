@@ -1,7 +1,8 @@
 // The Surface Pro 11's infrared camera: vd55g0 -> csiphy0 -> a free csid -> its vfe.
 //
 // Only links that nobody uses are turned on, and they are turned off again, so the other cameras
-// keep their route.
+// keep their route. libcamera leaves this camera linked to csid0 when it looks for cameras; the csiphy
+// takes one link at a time, so that one steps aside meanwhile.
 #include "camera.h"
 
 #include <cerrno>
@@ -133,7 +134,7 @@ void shape(const media_entity_desc &entity, int pads) {
 
 struct Camera::State {
     Graph graph;
-    std::vector<media_link_desc> on;
+    std::vector<media_link_desc> on, aside;
     File sensor, video;
     void *maps[BUFFERS]{};
     size_t sizes[BUFFERS]{};
@@ -164,6 +165,11 @@ struct Camera::State {
             auto &csid = graph.find("msm_csid" + std::to_string(number));
             auto &vfe = graph.find("msm_vfe" + std::to_string(number) + "_rdi0");
             if (graph.taken(csid, 0, phy.id) || graph.taken(vfe, 0, csid.id)) continue;
+            for (auto &link : graph.links(phy)) {
+                if (!(link.flags & MEDIA_LNK_FL_ENABLED) || link.sink.entity == csid.id) continue;
+                if (!graph.connect(link, false)) throw Problem("camera.busy");  // Refused while it carries a picture.
+                aside.push_back(link);
+            }
             for (auto &link : {graph.link(phy, 1, csid), graph.link(csid, 1, vfe)}) {
                 if (!graph.connect(link, true)) throw Problem("camera.busy");
                 on.push_back(link);
@@ -236,6 +242,8 @@ struct Camera::State {
             graph.connect(on.back(), false);
             on.pop_back();
         }
+        for (auto &link : aside) graph.connect(link, true);  // Refused if another camera has taken the csid.
+        aside.clear();
     }
 };
 
