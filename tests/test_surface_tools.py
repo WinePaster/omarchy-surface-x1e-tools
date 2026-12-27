@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import pathlib
@@ -145,6 +146,26 @@ class Parser(unittest.TestCase):
     def test_commands(self):
         for line in ("status --json", "status power tablet", "rotate cw", "fix apply palm", "power limit once", "dictation finish"):
             cli.parser().parse_args(line.split())
+
+    def help(self, *argv):
+        with mock.patch("sys.stdout", io.StringIO()) as out, self.assertRaises(SystemExit) as end:
+            cli.main(list(argv))
+        self.assertEqual(end.exception.code, 0)
+        return out.getvalue()
+
+    def test_help_in_each_language(self):
+        for language, word in (("en", "Usage: surface-tools"), ("zh-TW", "用法：surface-tools")):
+            strings = json.loads((ROOT / f"plugin/i18n/{language}.json").read_text())
+            with mock.patch.object(cli, "catalog", return_value=strings):
+                self.assertIn(word, self.help())
+                self.assertEqual(self.help(), self.help("help"))
+                self.assertEqual(self.help("help", "pair").count(strings["help.usage"]), 1)
+                self.assertEqual(self.help("help", "power", "limit"), self.help("power", "limit", "--help"))
+                for name in cli.parser()._subparsers._group_actions[0].choices:
+                    self.assertIn(strings[f"help.{name}"], self.help("help", name))
+                lines = self.help("help", "dictation").splitlines()
+                for action in cli.DICTATION:
+                    self.assertTrue(any(line.split() == [action, *strings[f"help.dictation.{action}"].split()] for line in lines), action)
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ Item {
   }
   IdleMonitor {
     enabled: root.watching
-    timeout: 6
+    timeout: 8  // Well after it.
     respectInhibitors: false
     onIsIdleChanged: if (isIdle && root.watching) root.tell("echo 0 > face-from")
   }

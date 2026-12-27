@@ -99,6 +99,7 @@ QML
 quickshell -p "$config" --no-color > "$HOME/shell.log" 2>&1 &
 ask() { quickshell -p "$config" ipc call test "$@"; }
 check() { if [[ $2 == "$3" ]]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', wanted '$3'"; fi >> "$HOME/checks"; }
+calls() { grep -c "$1" "$HOME/calls"; }
 asked() { wc -c < "$HOME/asked" 2>/dev/null || echo 0; }
 from() { cat "$HOME/surface-tools/face-from" 2>/dev/null || echo none; }
 for _ in {1..40}; do [[ -n $(ask locked 2>/dev/null | grep false) ]] && break; sleep 0.2; done
@@ -110,6 +111,8 @@ ask lock; sleep 3.5
 check "locked, and it knows of the face" "$(ask state)" "locked=true secure=true face=true paused=false broken=false"
 check "whoever just locked it stays locked out" "$(ask locked) $(asked)" "true 0"
 sleep 6
+# A pointer that crosses the window wakes the lock, as it should, and the face then opens it.
+check "no hand touched this window; otherwise run it again" "$(calls omarchy-system-wake)" 1
 check "the screen is off, and nobody was asked for a face" "$(ask state | grep -o 'paused=.*') $(asked)" "paused=true broken=false 0"
 check "a face counts from now on" "$(from)" 0
 ask wake; sleep 1.5
