@@ -18,6 +18,7 @@ Events on stdout, one JSON object a line, each with an "event":
 import json
 import os
 import re
+import signal
 import sys
 import time
 
@@ -191,6 +192,26 @@ class Bridge:
         self.call(ARM, "ShowVirtualKeyboard", done=done, failed=failed)
         return False
 
+    def leave(self):
+        """Takes fcitx5 out of on-screen keyboard mode, where it draws no candidates itself.
+
+        Only a key from a real keyboard ends that mode, and only while the bus name is held;
+        without this, fcitx5 5.1.24 stays in it with nothing to draw them. The key is one that
+        does nothing, let go of in an input context of our own that takes no window's focus."""
+        void_symbol = 0xffffff
+
+        def call(path, interface, method, args=None):
+            return self.bus.call_sync(FCITX, path, interface, method, args, None,
+                                      self.Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+        try:
+            context = call("/org/freedesktop/portal/inputmethod", "org.fcitx.Fcitx.InputMethod1", "CreateInputContext",
+                           self.GLib.Variant("(a(ss))", ([("program", "surface-tools")],))).unpack()[0]
+            call(context, "org.fcitx.Fcitx.InputContext1", "ProcessKeyEvent",
+                 self.GLib.Variant("(uuubu)", (void_symbol, 0, 0, True, 0)))
+            call(context, "org.fcitx.Fcitx.InputContext1", "DestroyIC")
+        except self.GLib.Error as error:
+            print(f"leaving on-screen keyboard mode: {error.message}", file=sys.stderr)
+
     def ask_engine(self):
         self.call(CONTROLLER, "CurrentInputMethod", done=lambda reply: self.set_engine(reply[0]))
 
@@ -273,5 +294,8 @@ def main():
     loop = GLib.MainLoop()
     # The tests on a private bus have no compositor, and type only through fcitx5.
     wayland = virtual_keyboard.VirtualKeyboard() if "WAYLAND_DISPLAY" in os.environ else None
-    bridge = Bridge(GLib, Gio, loop, wayland)  # noqa: F841  (kept alive by the loop)
+    bridge = Bridge(GLib, Gio, loop, wayland)
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, loop.quit)
     loop.run()
+    bridge.leave()

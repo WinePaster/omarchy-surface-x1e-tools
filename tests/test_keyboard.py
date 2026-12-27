@@ -97,6 +97,11 @@ class Chewing(unittest.TestCase):
 class Terminal(unittest.TestCase):
     """The whole way into a real Wayland window, on a machine with no keyboard attached."""
 
+    def test_a_real_keyboard_gets_its_candidate_window_back(self):
+        with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"], prefix="stt") as home:
+            printed = run(["env", "THEN_UI=1", str(ROOT / "tests/wayland_app.sh"), "im", "char - s"], home).stdout
+        self.assertIn('s "classicui"', printed)
+
     def typed(self, *steps):
         # A socket path must be short, so not in the usual temporary folder.
         with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"], prefix="stt") as home:

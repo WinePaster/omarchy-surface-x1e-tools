@@ -20,6 +20,7 @@ foot --config=/dev/null sh -c "stty -icanon -echo min 1; exec cat > '$HOME/typed
 sleep 1
 mkfifo "$HOME/commands"
 (cd "$here" && exec python3 -c 'from surface_tools import keyboard; keyboard.main()') < "$HOME/commands" > "$HOME/events" 2> "$HOME/bridge.log" &
+bridge=$!
 exec 3> "$HOME/commands"
 sleep 0.8
 for step in "$@"; do
@@ -28,4 +29,10 @@ for step in "$@"; do
 done
 sleep 0.4
 cat "$HOME/typed"
+if [[ -n ${THEN_UI:-} ]]; then
+  # As Quickshell ends it when the keyboard is attached again. Who draws the candidates now?
+  kill -TERM "$bridge"
+  sleep 0.6
+  busctl --user call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 CurrentUI
+fi
 [[ -z ${DEBUG:-} ]] || cat "$HOME"/{events,bridge.log,foot.log} >&2
