@@ -10,7 +10,7 @@ Item {
   implicitHeight: column.implicitHeight
 
   property bool active: false
-  property string tab: "tablet"
+  property string page: "home"
   property var told: null  // What the machine said last,
   property var hopes: ({})  // and what was asked of it since, by section: a button must not wait to answer.
   readonly property var info: {
@@ -41,15 +41,20 @@ Item {
   // status will say if it works: { section: { field: value } }.
   function act(args, hope) {
     root.problem = ""
+    expect(hope)
+    if (actor.running) { actor.next = args; return }
+    actor.command = ["surface-tools"].concat(args)
+    actor.running = true
+  }
+  function expect(hope) {
     const hoped = Object.assign({}, root.hopes)
     for (const section in hope || {}) hoped[section] = Object.assign({}, hoped[section], hope[section])
     root.hopes = hoped
     settle.stop()
     reader.late = false
-    if (actor.running) { actor.next = args; return }
-    actor.command = ["surface-tools"].concat(args)
-    actor.running = true
   }
+  // For what was done without the CLI: shows it at once, and has it confirmed.
+  function did(hope) { expect(hope); if (!actor.running) settle.restart() }
   // A reading that is under way may have begun too early to know.
   function confirm() {
     if (reader.running) reader.again = true
@@ -57,6 +62,18 @@ Item {
   }
   function reading(value, unit, decimals) {
     return value === null || value === undefined ? "–" : Commons.I18n.formatNumber(value, decimals || 0) + unit
+  }
+
+  // A page fades in over the card's new size, moving the way the tap went.
+  onPageChanged: if (active) turning.restart()
+  ParallelAnimation {
+    id: turning
+    NumberAnimation { target: column; property: "opacity"; from: 0; to: 1; duration: Style.duration(180); easing.type: Easing.OutCubic }
+    NumberAnimation {
+      target: column; property: "x"
+      from: Style.space(root.page === "home" ? -14 : 14); to: 0
+      duration: Style.duration(200); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut
+    }
   }
 
   onActiveChanged: {
@@ -115,31 +132,38 @@ Item {
     width: parent.width
     spacing: Style.space(12)
 
-    Row {
-      id: tabs
+    Home {
+      visible: root.page === "home"
       width: parent.width
-      spacing: Style.space(6)
-      Repeater {
-        model: [
-          { id: "tablet", icon: "󰓶" },
-          { id: "power", icon: "󰁹" },
-          { id: "dictation", icon: "󰍬" },
-          { id: "settings", icon: root.troubles.length > 0 ? "󰀦" : "󰒓" }
-        ]
-        delegate: TouchButton {
-          required property var modelData
-          width: (tabs.width - tabs.spacing * 3) / 4
-          iconText: modelData.icon
-          text: strings.t("tab." + modelData.id)
-          selected: root.tab === modelData.id
-          onClicked: root.tab = modelData.id
-        }
+      card: root
+      strings: strings
+    }
+
+    // The way back, over every page but the first
+    Item {
+      visible: root.page !== "home"
+      width: parent.width
+      implicitHeight: Style.space(38)
+      Tile {
+        id: back
+        width: Style.space(38); height: width; radius: width / 2
+        name: strings.t("page.back")
+        onClicked: root.page = "home"
+        Icon { anchors.centerIn: parent; text: Commons.I18n.rightToLeft ? "󰅂" : "󰅁" }
+      }
+      Label {
+        anchors.left: back.right
+        anchors.leftMargin: Style.space(12)
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.page === "home" ? "" : strings.t("tab." + root.page)
+        font.pixelSize: Style.font.heading
+        font.weight: Font.DemiBold
       }
     }
 
     // Tablet
     Column {
-      visible: root.tab === "tablet"
+      visible: root.page === "tablet"
       width: parent.width
       spacing: Style.space(10)
 
@@ -147,14 +171,14 @@ Item {
         label: strings.t("tablet.now")
         value: root.info ? strings.t(root.tablet.active ? "tablet.isTablet" : "tablet.isLaptop") : "–"
       }
-      PanelSectionHeader { text: strings.t("tablet.mode"); foreground: Commons.Color.popups.text }
+      SectionLabel { text: strings.t("tablet.mode") }
       Row {
         id: modes
         width: parent.width
         spacing: Style.space(6)
         Repeater {
           model: ["auto", "on", "off"]
-          delegate: TouchButton {
+          delegate: Chip {
             required property string modelData
             width: (modes.width - modes.spacing * 2) / 3
             text: strings.t("tablet.mode." + modelData)
@@ -163,43 +187,43 @@ Item {
           }
         }
       }
-      PanelSectionHeader { text: strings.t("keyboard.title"); foreground: Commons.Color.popups.text }
-      TouchButton {
+      SectionLabel { text: strings.t("keyboard.title") }
+      Chip {
         width: parent.width
         iconText: "󰌌"
         text: strings.t("keyboard.toggle")
         onClicked: root.act(["keyboard", "toggle"])
       }
-      PanelSectionHeader { text: strings.t("tablet.rotation"); foreground: Commons.Color.popups.text }
+      SectionLabel { text: strings.t("tablet.rotation") }
       Row {
         id: turns
         width: parent.width
         spacing: Style.space(6)
-        TouchButton {
+        Chip {
           width: (turns.width - turns.spacing * 2) / 3
           iconText: "󰑥"
           text: strings.t("tablet.left")
           onClicked: root.act(["rotate", "ccw"], { tablet: { locked: true } })
         }
-        TouchButton {
+        Chip {
           width: (turns.width - turns.spacing * 2) / 3
           iconText: root.tablet.locked ? "󰑸" : "󰑵"
           text: strings.t(root.tablet.locked ? "tablet.locked" : "tablet.lock")
           selected: root.tablet.locked === true
           onClicked: root.act(["rotate", root.tablet.locked ? "auto" : "lock"], { tablet: { locked: !root.tablet.locked } })
         }
-        TouchButton {
+        Chip {
           width: (turns.width - turns.spacing * 2) / 3
           iconText: "󰑧"
           text: strings.t("tablet.right")
           onClicked: root.act(["rotate", "cw"], { tablet: { locked: true } })
         }
       }
-      PlainText {
+      Label {
         visible: root.info !== null && !root.tablet.accelerometer
         width: parent.width
         wrapMode: Text.WordWrap
-        opacity: 0.7
+        opacity: 0.78
         font.pixelSize: Style.font.caption
         text: strings.t("tablet.noSensor")
       }
@@ -207,7 +231,7 @@ Item {
 
     // Power
     Column {
-      visible: root.tab === "power"
+      visible: root.page === "power"
       width: parent.width
       spacing: Style.space(10)
 
@@ -215,14 +239,14 @@ Item {
         label: strings.t("power.battery")
         value: root.reading(root.power.percent, "%") + "  " + root.reading(root.power.watts, " W", 1)
       }
-      PanelSectionHeader { text: strings.t("power.profile"); foreground: Commons.Color.popups.text }
+      SectionLabel { text: strings.t("power.profile") }
       Row {
         id: profiles
         width: parent.width
         spacing: Style.space(6)
         Repeater {
           model: root.power.profiles
-          delegate: TouchButton {
+          delegate: Chip {
             required property string modelData
             width: (profiles.width - profiles.spacing * (root.power.profiles.length - 1)) / root.power.profiles.length
             text: strings.t("power.profile." + modelData)
@@ -231,10 +255,9 @@ Item {
           }
         }
       }
-      PanelSectionHeader {
+      SectionLabel {
         visible: limits.visible
         text: strings.t("power.limit")
-        foreground: Commons.Color.popups.text
       }
       Row {
         id: limits
@@ -243,7 +266,7 @@ Item {
         spacing: Style.space(6)
         Repeater {
           model: ["on", "off", "once"]
-          delegate: TouchButton {
+          delegate: Chip {
             required property string modelData
             width: (limits.width - limits.spacing * 2) / 3
             text: modelData === "on" ? root.reading(root.power.limit_end, "%") : strings.t("power.limit." + modelData)
@@ -256,34 +279,18 @@ Item {
 
     // Screen, below the power
     Column {
-      visible: root.tab === "power" && root.info !== null
+      visible: root.page === "power" && root.info !== null
       width: parent.width
       spacing: Style.space(10)
 
-      PanelSectionHeader { text: strings.t("screen.brightness"); foreground: Commons.Color.popups.text }
-      Row {
-        id: brightnesses
-        width: parent.width
-        spacing: Style.space(6)
-        Repeater {
-          model: ["auto", "manual"]
-          delegate: TouchButton {
-            required property string modelData
-            width: (brightnesses.width - brightnesses.spacing) / 2
-            text: strings.t("screen.brightness." + modelData)
-            selected: root.display.auto_brightness === (modelData === "auto")
-            onClicked: if (!selected) root.act(["brightness", modelData], { screen: { auto_brightness: modelData === "auto" } })
-          }
-        }
-      }
-      PanelSectionHeader { text: strings.t("screen.battery"); foreground: Commons.Color.popups.text }
+      SectionLabel { text: strings.t("screen.battery") }
       Row {
         id: rates
         width: parent.width
         spacing: Style.space(6)
         Repeater {
           model: ["on", "off"]
-          delegate: TouchButton {
+          delegate: Chip {
             required property string modelData
             width: (rates.width - rates.spacing) / 2
             text: modelData === "on" ? root.reading(root.display.slow_rate, " Hz") : strings.t("screen.battery.off")
@@ -296,7 +303,7 @@ Item {
 
     // Dictation
     Column {
-      visible: root.tab === "dictation"
+      visible: root.page === "dictation"
       width: parent.width
       spacing: Style.space(10)
 
@@ -306,21 +313,21 @@ Item {
         label: strings.t("dictation.state")
         value: root.info ? strings.t("dictation.state." + root.dictation.state) : "–"
       }
-      PlainText {
+      Label {
         visible: root.dictation.installed === false
         width: parent.width
         wrapMode: Text.WordWrap
         text: strings.t("dictation.missing")
-        opacity: 0.7
+        opacity: 0.78
       }
-      TouchButton {
+      Chip {
         visible: root.dictation.installed === false
         width: parent.width
         iconText: "󰇚"
         text: strings.t("dictation.install")
         onClicked: root.terminal("dictation install")
       }
-      TouchButton {
+      Chip {
         visible: root.dictation.installed !== false || root.dictation.backend === "superwhisper"
         width: parent.width
         iconText: root.dictation.state === "recording" ? "󰓛" : "󰍬"
@@ -328,41 +335,41 @@ Item {
         selected: root.dictation.state === "recording"
         onClicked: root.dismissed("omarchy-dictation toggle")
       }
-      PanelSectionHeader { text: strings.t("dictation.recent"); foreground: Commons.Color.popups.text }
-      PlainText {
+      SectionLabel { text: strings.t("dictation.recent") }
+      Label {
         visible: root.dictation.recent.length === 0
         text: strings.t("dictation.none")
-        opacity: 0.7
+        opacity: 0.78
       }
       Repeater {
         model: root.dictation.recent
-        delegate: Item {
+        delegate: Tile {
           id: entry
           required property var modelData
           width: parent.width
-          implicitHeight: words.implicitHeight + Style.space(12)
-          PlainText {
+          radius: Style.space(12)
+          implicitHeight: words.implicitHeight + Style.space(20)
+          name: modelData.text
+          onClicked: root.act(["dictation", "copy", String(modelData.id)])
+          Label {
             id: words
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width
+            anchors.centerIn: parent
+            width: parent.width - Style.space(24)
             wrapMode: Text.Wrap
             maximumLineCount: 2
             text: entry.modelData.text
-            opacity: tap.pressed ? 0.5 : 1
           }
-          TapHandler { id: tap; onTapped: root.act(["dictation", "copy", String(entry.modelData.id)]) }
         }
       }
-      TouchButton {
+      Chip {
         width: parent.width
         iconText: "󰒓"
         text: strings.t("dictation.window")
         onClicked: root.dismissed("surface-tools dictation window")
       }
-      PanelSectionHeader {
+      SectionLabel {
         visible: engines.visible
         text: strings.t("dictation.engine")
-        foreground: Commons.Color.popups.text
       }
       Row {
         id: engines
@@ -374,7 +381,7 @@ Item {
             { backend: "surface-tools", name: "Surface Tools", action: "on" },
             { backend: "superwhisper", name: "Superwhisper", action: "superwhisper" }
           ]
-          delegate: TouchButton {
+          delegate: Chip {
             required property var modelData
             width: (engines.width - engines.spacing) / 2
             text: modelData.name
@@ -387,19 +394,19 @@ Item {
 
     // Face
     Column {
-      visible: root.tab === "settings"
+      visible: root.page === "settings"
       width: parent.width
       spacing: Style.space(10)
 
-      PanelSectionHeader { text: strings.t("face.card.title"); foreground: Commons.Color.popups.text }
-      PlainText {
+      SectionLabel { text: strings.t("face.card.title") }
+      Label {
         visible: root.face.installed === false
         width: parent.width
         wrapMode: Text.WordWrap
         text: strings.t("face.card.missing")
-        opacity: 0.7
+        opacity: 0.78
       }
-      TouchButton {
+      Chip {
         visible: root.face.installed === false
         width: parent.width
         iconText: "󰇚"
@@ -416,22 +423,21 @@ Item {
         visible: root.face.installed === true
         width: parent.width
         spacing: Style.space(6)
-        TouchButton {
+        Chip {
           width: root.face.enrolled ? (faces.width - faces.spacing) / 2 : faces.width
           text: strings.t(root.face.enrolled ? "face.card.again" : "face.card.enroll")
           onClicked: root.dismissed("surface-tools face enroll")
         }
-        TouchButton {
+        Chip {
           visible: root.face.enrolled === true
           width: (faces.width - faces.spacing) / 2
           text: strings.t("face.card.test")
           onClicked: root.dismissed("surface-tools face test")
         }
       }
-      PanelSectionHeader {
+      SectionLabel {
         visible: locks.visible
         text: strings.t("face.card.lock")
-        foreground: Commons.Color.popups.text
       }
       Row {
         id: locks
@@ -439,42 +445,42 @@ Item {
         visible: root.face.installed === true && (root.face.enrolled === true || root.face.unlocks === true)
         width: parent.width
         spacing: Style.space(6)
-        TouchButton {
+        Chip {
           width: (locks.width - locks.spacing) / 2
           text: strings.t("face.card.on")
           selected: root.face.unlocks === true
           onClicked: if (!selected) root.act(["face", "lock", "on"], { face: { unlocks: true } })
         }
-        TouchButton {
+        Chip {
           width: (locks.width - locks.spacing) / 2
           text: strings.t("face.card.off")
           selected: root.face.unlocks === false
           onClicked: if (!selected) root.act(["face", "lock", "off"], { face: { unlocks: false } })
         }
       }
-      PlainText {
+      Label {
         visible: locks.visible
         width: parent.width
         wrapMode: Text.WordWrap
         font.pixelSize: Style.font.caption
-        opacity: 0.7
+        opacity: 0.78
         text: strings.t(root.face.unlocks ? "face.card.how" : "face.lock.untried")
       }
     }
 
     // Pen and keyboard
     Column {
-      visible: root.tab === "settings"
+      visible: root.page === "devices"
       width: parent.width
       spacing: Style.space(10)
 
-      PanelSectionHeader { text: strings.t("pairing.pen"); foreground: Commons.Color.popups.text }
-      PlainText {
+      SectionLabel { text: strings.t("pairing.pen") }
+      Label {
         visible: root.pairing.pens.length === 0
         width: parent.width
         wrapMode: Text.WordWrap
         text: strings.t("pairing.noPen")
-        opacity: 0.7
+        opacity: 0.78
       }
       Repeater {
         model: root.pairing.pens
@@ -489,29 +495,29 @@ Item {
         id: penButtons
         width: parent.width
         spacing: Style.space(6)
-        TouchButton {
+        Chip {
           width: (penButtons.width - penButtons.spacing) / 2
           text: strings.t("pairing.pairPen")
           onClicked: root.terminal("pair pen")
         }
-        TouchButton {
+        Chip {
           width: (penButtons.width - penButtons.spacing) / 2
           visible: root.pairing.pens.length > 0
           text: strings.t("pairing.forgetPen")
           onClicked: root.terminal("pair forget-pen")
         }
       }
-      PanelSectionHeader { text: strings.t("pairing.keyboard"); foreground: Commons.Color.popups.text }
+      SectionLabel { text: strings.t("pairing.keyboard") }
       InfoRow {
         label: strings.t("pairing.contacts")
         value: root.info ? strings.t(root.pairing.attached ? "pairing.attached" : "pairing.detached") : "–"
       }
-      PlainText {
+      Label {
         visible: root.pairing.keyboards.length === 0
         width: parent.width
         wrapMode: Text.WordWrap
         text: strings.t("pairing.noKeyboard")
-        opacity: 0.7
+        opacity: 0.78
       }
       Repeater {
         model: root.pairing.keyboards
@@ -522,7 +528,7 @@ Item {
             + (modelData.battery === null ? "" : "  " + root.reading(modelData.battery, "%"))
         }
       }
-      TouchButton {
+      Chip {
         width: parent.width
         text: strings.t("pairing.pairKeyboard")
         onClicked: root.terminal("pair keyboard")
@@ -531,11 +537,11 @@ Item {
 
     // Diagnostics: only what is wrong, until asked for all
     Column {
-      visible: root.tab === "settings"
+      visible: root.page === "settings"
       width: parent.width
       spacing: Style.space(10)
 
-      PanelSectionHeader { text: strings.t("doctor.title"); foreground: Commons.Color.popups.text }
+      SectionLabel { text: strings.t("doctor.title") }
       Repeater {
         model: root.detailed ? root.checks : root.troubles
         delegate: Item {
@@ -544,22 +550,22 @@ Item {
           width: parent.width
           implicitHeight: Math.max(mark.implicitHeight, repair.visible ? repair.implicitHeight : 0)
 
-          PlainText {
+          Icon {
             id: mark
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             text: check.modelData.level === "ok" ? "󰗠" : check.modelData.level === "warn" ? "󰀦" : "󰅙"
             color: check.modelData.level === "ok" ? Commons.Color.popups.text : Commons.Color.urgent
-            font.pixelSize: Style.font.icon
+            size: Style.font.icon
           }
-          PlainText {
+          Label {
             anchors.left: mark.right
             anchors.leftMargin: Style.space(10)
             anchors.right: repair.visible ? repair.left : parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: strings.t("check." + check.modelData.id)
           }
-          TouchButton {
+          Chip {
             id: repair
             visible: check.modelData.fix !== null
             anchors.right: parent.right
@@ -578,7 +584,7 @@ Item {
         label: strings.t("power.fan")
         value: root.power.fan === 0 ? strings.t("power.fanOff") : root.reading(root.power.fan, " RPM")
       }
-      TouchButton {
+      Chip {
         width: parent.width
         iconText: root.info === null || root.detailed || root.troubles.length > 0 ? "" : "󰗠"
         text: root.info === null ? "–" : strings.t(root.detailed ? "doctor.less" : root.troubles.length > 0 ? "doctor.more" : "doctor.fine")
@@ -586,7 +592,7 @@ Item {
       }
     }
 
-    PlainText {
+    Label {
       visible: text !== ""
       width: parent.width
       wrapMode: Text.WordWrap

@@ -81,7 +81,7 @@ light never makes the screen darker. `manual` stops it, and `forget` drops what 
 (`~/.local/state/surface-tools/brightness.json`). The light sensor is held only while the screen is lit.
 
 `surface-tools power refresh on` slows the panel to 60 Hz on battery and brings the former rate back on power. It is applied
-live, so the rate picked in Omarchy stays what it is. Both are off at first, and are on the card's Power tab.
+live, so the rate picked in Omarchy stays what it is. Both are off at first, and are on the card: brightness on its first page, the rate under the battery.
 
 ## Dictation
 
@@ -89,7 +89,7 @@ live, so the rate picked in Omarchy stays what it is. Both are off at first, and
 surface-tools dictation install
 ```
 
-This is also a button in the Dictation tab of the card while the model is missing. `install.sh` does not do it. It
+This is also a button in the Dictation page of the card while the model is missing. `install.sh` does not do it. It
 gets the speech model (1.5 GB) and builds its engine, into `~/.local/share/surface-tools`, then takes over
 Omarchy's dictation keys and stops Superwhisper's service, as `dictation on` does. When it is interrupted,
 the download goes on where it stopped.
@@ -118,7 +118,7 @@ at first 5000 dictations.
 That window is a web page (`surface_tools/history.html`) that `history.py` serves on 127.0.0.1 only while it
 is open, to the holder of a key that is new each time, so other web sites cannot read it.
 
-Where Superwhisper is installed, `surface-tools dictation superwhisper` goes back to it, as does the Dictation tab of the card. It
+Where Superwhisper is installed, `surface-tools dictation superwhisper` goes back to it, as does the Dictation page of the card. It
 writes Chinese in Simplified, so its own pasting is turned off and `surface-tools.service` converts and
 pastes each text; `dictation off` leaves it alone altogether.
 
@@ -152,7 +152,7 @@ use 0.363). `--numbers` prints what is measured.
 
 ### The lock screen
 
-`surface-tools face lock on` lets the face open Omarchy's lock screen, `off` stops that, as does the Settings tab of the card; it is
+`surface-tools face lock on` lets the face open Omarchy's lock screen, `off` stops that, as does the Settings page of the card; it is
 off at first. **Nobody
 has tried yet whether a photograph on paper or another person opens it.** The password always works, and is the only
 way for `sudo` and the disk.
@@ -181,7 +181,8 @@ tests/window DIR # uses the history window in a Chrome that shows nothing
 tests/face_lock DIR    # Omarchy's lock screen with a face as its second way in, as tests/lock does it
 tests/face_window DIR  # pictures of the face window, with an engine that pretends
 tests/card       # taps on the card, with a slow pretended machine
-tests/look DIR   # pictures of each tab and of the keyboard
+tests/tiles DIR  # pictures of the card over the wallpaper, then taps and drags on it, as tests/lock does it
+tests/look DIR   # pictures of each page of the card and of the keyboard
 ```
 
 ## Credits

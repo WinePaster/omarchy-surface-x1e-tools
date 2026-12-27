@@ -136,7 +136,7 @@
   "history.modelReady": "installed",
   "history.modelMissing": "not installed",
   "history.modelHint": "It runs on this machine; no sound is uploaded.",
-  "history.modelGet": "Install it from the Dictation tab of the card.",
+  "history.modelGet": "Install it from the Dictation page of the card.",
   "help.about": "Tablet, pen, power, dictation and diagnostics for the Surface Pro 11 on Omarchy.",
   "help.more": "More about a command: surface-tools help COMMAND",
   "help.usage": "Usage: ",
@@ -289,8 +289,6 @@
   "face.card.off": "Password only",
   "face.card.how": "Touch the machine and look at the camera. Right after locking, leave it alone for 2 seconds first.",
   "screen.brightness": "Brightness",
-  "screen.brightness.auto": "Follows the light",
-  "screen.brightness.manual": "By hand",
   "screen.battery": "Screen refresh on battery",
   "screen.battery.off": "Unchanged",
   "help.brightness": "let the screen follow the light in the room",
@@ -305,5 +303,14 @@
   "doctor.title": "Diagnosis",
   "doctor.fine": "All is well",
   "doctor.more": "Show everything",
-  "doctor.less": "Show less"
+  "doctor.less": "Show less",
+  "tab.devices": "Pen & keyboard",
+  "page.back": "Back",
+  "power.charging": "Charging",
+  "power.onBattery": "On battery",
+  "power.plugged": "Plugged in",
+  "tablet.auto": "Switches by itself",
+  "tablet.fixed": "Set by hand",
+  "tablet.lockShort": "Rotation",
+  "keyboard.short": "Keyboard"
 }

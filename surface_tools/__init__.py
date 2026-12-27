@@ -1,3 +1,3 @@
 """Surface Tools: tablet, pen, power and diagnostics for the Surface Pro 11 on Omarchy."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

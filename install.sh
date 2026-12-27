@@ -45,4 +45,4 @@ omarchy plugin enable m4ore.surface-tools
 # A running shell keeps its list of a plugin's files, and misses new ones.
 omarchy restart shell >/dev/null 2>&1 || true
 echo "Installed. Next: surface-tools doctor"
-echo "For dictation: surface-tools dictation install (1.5 GB), also in the Dictation tab of the card"
+echo "For dictation: surface-tools dictation install (1.5 GB), also on the Dictation page of the card"

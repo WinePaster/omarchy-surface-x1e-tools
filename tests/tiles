@@ -1,0 +1,124 @@
+#!/bin/bash
+# Pictures of the open card on its bar, over the wallpaper, with Omarchy's glass: in a Hyprland inside
+# a window on a hidden workspace of this one.
+# Then taps and drags on it, and checks what it asked for.
+# Usage: tests/tiles OUTPUT_DIR
+set -u
+here=$(realpath "$(dirname "$0")/..")
+if [[ ${1:-} != --inside ]]; then
+  out=$(realpath "$1")
+  home=$(mktemp -d "$XDG_RUNTIME_DIR/stt.XXXX")  # A socket path must be short.
+  trap 'rm -rf "$home"' EXIT
+  parent=$WAYLAND_DISPLAY; [[ $parent == /* ]] || parent=$XDG_RUNTIME_DIR/$parent
+  mkdir -p "$home/.local/state/omarchy/toggles/hypr" "$home/.local/state/omarchy/current"
+  cp -rL "$HOME/.local/state/omarchy/current/theme" "$home/.local/state/omarchy/current/"
+  cp -L "$HOME/.local/state/omarchy/current/background" "$home/wallpaper"
+  cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$home/.local/state/omarchy/toggles/hypr/"
+  mkdir -p "$home/.config/omarchy"; cp -L "$HOME/.config/omarchy/language" "$home/.config/omarchy/" 2>/dev/null
+  # The card shows this machine's own readings, taken once out here.
+  surface-tools status --json > "$home/status.json"
+  mkdir "$home/bin"
+  # What a tap asks for is written down, never done.
+  printf '#!/bin/bash\n[[ $1 == status ]] && exec cat %q\necho "${0##*/} $*" >> %q\n' "$home/status.json" "$home/asked" > "$home/bin/surface-tools"
+  chmod +x "$home/bin/surface-tools"
+  cp "$home/bin/surface-tools" "$home/bin/brightnessctl"
+  printf '#!/bin/bash\nexec env -i HL_EXEC_RULE_TOKEN="$HL_EXEC_RULE_TOKEN" HOME=%q XDG_RUNTIME_DIR=%q PATH=%q LANG=%q OMARCHY_PATH=%q PARENT=%q OUT=%q XDG_CURRENT_DESKTOP=Hyprland timeout -k 2 50 dbus-run-session -- %q --inside > %q 2>&1\n' \
+    "$home" "$home" "$home/bin:$PATH" "$LANG" "$OMARCHY_PATH" "$parent" "$out" "$here/tests/tiles" "$home/log" > "$home/start"
+  chmod +x "$home/start"
+  hyprctl dispatch "hl.dsp.exec_cmd('$home/start', { workspace = '99 silent', float = true, size = '1840 1200', render_unfocused = true, no_initial_focus = true })" > /dev/null
+  for _ in {1..100}; do [[ -e $home/result ]] && break; sleep 0.5; done
+  sleep 1
+  grep -E 'surfacetools|plugin/' "$home/shell.log"
+  [[ -s $home/result ]] || { tail -30 "$home/log" "$home/shell.log"; echo "FAIL: it did not finish"; exit 1; }
+  cat "$home/result"
+  ! grep -q FAIL "$home/result"
+  exit
+fi
+
+trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; [[ -e $HOME/result ]] || touch "$HOME/result"' EXIT
+cat > "$HOME/hyprland.lua" <<LUA
+package.path = "$OMARCHY_PATH/?.lua;" .. package.path
+o = { software_rendering_defaults = function() return false end }
+hl.config({ misc = { disable_hyprland_logo = true }, animations = { enabled = false }, xwayland = { enabled = false } })
+hl.monitor({ output = "", mode = "1840x1200", position = "0x0", scale = 2 })
+dofile("$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua")
+LUA
+WAYLAND_DISPLAY=$PARENT Hyprland --config "$HOME/hyprland.lua" > "$HOME/hyprland.log" 2>&1 &
+for _ in {1..80}; do
+  signature=$(ls "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | head -1)
+  socket=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-[0-9]*' ! -name '*.lock' | head -1)
+  [[ -n $signature && -n $socket && -S $XDG_RUNTIME_DIR/hypr/$signature/.socket.sock ]] && break
+  sleep 0.1
+done
+export HYPRLAND_INSTANCE_SIGNATURE=$signature WAYLAND_DISPLAY=${socket##*/}
+sleep 1
+hyprctl configerrors
+
+config=$HOME/shell
+mkdir -p "$config"
+for item in "$OMARCHY_PATH"/shell/*; do
+  [[ ${item##*/} == shell.qml ]] || ln -s "$item" "$config/${item##*/}"
+done
+cp -r "$here/plugin" "$config/surfacetools"
+cat > "$config/shell.qml" <<'QML'
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+import "surfacetools" as Plugin  // Omarchy has a BarWidget too.
+ShellRoot {
+  PanelWindow {
+    WlrLayershell.layer: WlrLayer.Background
+    exclusionMode: ExclusionMode.Ignore
+    anchors { top: true; bottom: true; left: true; right: true }
+    Image { anchors.fill: parent; source: "file://" + Quickshell.env("HOME") + "/wallpaper"; fillMode: Image.PreserveAspectCrop }
+  }
+  PanelWindow {
+    WlrLayershell.namespace: "omarchy-bar"
+    anchors { top: true; left: true; right: true }
+    implicitHeight: 26
+    color: Util.alpha(Commons.Color.background, 0.5)
+    PluginBarApi { id: fakeBar; pluginId: "m4ore.surface-tools"; moduleName: pluginId }
+    Plugin.BarWidget { id: widget; bar: fakeBar; x: 446; height: parent.height }
+  }
+  IpcHandler {
+    target: "test"
+    function open(): void { widget.popupOpen = true }
+    function page(name: string): void { widget.show(name) }
+  }
+}
+QML
+hyprctl dismissnotify > /dev/null  # Its warning that it was started by hand.
+quickshell -p "$config" --no-color > "$HOME/shell.log" 2>&1 &
+sleep 4
+call() { quickshell ipc -p "$config" call test "$@"; }
+call open; hyprctl dismissnotify > /dev/null; sleep 1.5
+grim "$OUT/card-home.png"
+for page in power tablet dictation; do call page "$page"; sleep 0.7; grim "$OUT/card-$page.png"; done
+
+# NAME, what should have been asked for last, and where to tap or drag. In the card's own units.
+check() {
+  local name=$1 wanted=$2 asked; shift 2
+  : > "$HOME/asked"
+  python3 "$here/tests/drag.py" 920 600 "$@"; sleep 0.5
+  asked=$(tail -1 "$HOME/asked")
+  [[ $asked == "$wanted" ]] && echo "ok    $name" || echo "FAIL  $name: wanted '$wanted', got '$asked'"
+}
+{
+  call page home; sleep 0.5
+  auto=$(jq -r 'if .screen.auto_brightness then "manual" else "auto" end' "$HOME/status.json")
+  lock=$(jq -r 'if .tablet.locked then "auto" else "lock" end' "$HOME/status.json")
+  check "drag the brightness" "brightnessctl -q -c backlight set 30%" 480 243 385 243
+  check "never quite dark" "brightnessctl -q -c backlight set 2%" 480 243 250 243
+  check "automatic brightness" "surface-tools brightness $auto" 613 243
+  check "on-screen keyboard" "surface-tools keyboard toggle" 316 403
+  check "rotation lock" "surface-tools rotate $lock" 412 403
+  check "open the power page" "" 360 125
+  check "power saver there" "surface-tools power profile power-saver" 335 178
+  check "back" "" 293 68
+  check "the first page again" "surface-tools rotate $lock" 412 403
+} > "$HOME/checks"
+mv "$HOME/checks" "$HOME/result"
