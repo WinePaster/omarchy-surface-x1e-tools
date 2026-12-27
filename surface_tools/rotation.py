@@ -60,18 +60,26 @@ def build_lua(monitor, inputs, transform, alone):
     return "\n".join(lines)
 
 
+# Lets Omarchy's lock screen be typed on: 2 draws the layer above it and lets it be touched.
+KEYBOARD_ABOVE_LOCK = ('hl.layer_rule({ name = "surface-tools-keyboard", '
+                       'match = { namespace = "^surface-tools-keyboard$" }, above_lock = 2 })')
+
+
 def announce(switch, command):
-    """Has Hyprland run the command whenever the tablet switch changes, until its next reload.
+    """What Hyprland should know until its next reload: to run the command whenever the
+    tablet switch changes, and that the on-screen keyboard belongs above the lock screen.
 
     The kernel's driver tells only the switch's input device, which root, the input
     group and Hyprland may read. A reload starts a new Lua state and drops the
-    bindings, so the global keeps a restarted daemon from binding twice.
+    bindings, so the global keeps a restarted daemon from binding twice. The rule has a name,
+    and naming it again only changes it.
     """
     if not SAFE_NAME.match(switch):
         raise RotationError(f"unsafe device name: {switch!r}")
     binds = " ".join(f'hl.bind("switch:{way}:{switch}", hl.dsp.exec_cmd("{command}"), {{ locked = true }})'
                      for way in ("on", "off"))
-    code, out, err = system.run("hyprctl", "eval", f"if not surface_tools_switch then {binds} surface_tools_switch = true end")
+    lua = f"{KEYBOARD_ABOVE_LOCK} if not surface_tools_switch then {binds} surface_tools_switch = true end"
+    code, out, err = system.run("hyprctl", "eval", lua)
     if code != 0 or out != "ok":
         raise RotationError(out or err or "hyprctl eval failed")
 

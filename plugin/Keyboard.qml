@@ -11,6 +11,10 @@ Rectangle {
   property bool zhuyin: false
   property string preedit: ""
   property var candidates: ({ items: [], prev: false, next: false, cursor: -1 })
+  // On the lock screen: letters, digits and symbols only, straight to the password field.
+  property bool locked: false
+  // The screen is off, so a touch only wakes it.
+  property bool asleep: false
   signal send(string line)
   signal dismissed()
 
@@ -29,14 +33,19 @@ Rectangle {
   implicitHeight: strip.height + layout.length * (keyHeight + gap) + gap * 2
   color: Commons.Color.popups.background
 
+  function type(line) { root.send(root.locked ? "raw " + line : line) }
+  function dead(key) {
+    return root.locked && key.type === "action" && key.value !== "shift" && key.value !== "page"
+  }
   function press(key) {
+    if (dead(key)) return
     if (key.type === "char") {
       var c = root.shift !== "" ? Layout.shifted(key.value) : key.value
       if (keypad(c)) root.send("key - " + Layout.KEYPAD[c])
-      else root.send("char " + modifiers() + " " + c)
+      else type("char " + modifiers() + " " + c)
       release()
     } else if (key.type === "key") {
-      root.send("key " + modifiers() + " " + key.value)
+      type("key " + modifiers() + " " + key.value)
       release()
     } else if (key.value === "shift") {
       root.shift = root.shift === "" ? "once" : root.shift === "once" ? "locked" : ""
@@ -187,6 +196,7 @@ Rectangle {
             width: row.unit * modelData.units
             height: root.keyHeight
             radius: Style.cornerRadius
+            opacity: root.dead(modelData) ? 0.3 : 1
             color: fingers > 0 || root.lit(modelData)
               ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent)
               : Util.alpha(Commons.Color.popups.text, modelData.type === "char" ? 0.1 : 0.05)
@@ -238,6 +248,7 @@ Rectangle {
     }
 
     onPressed: function(points) {
+      if (root.asleep) return
       points.forEach(function(point) {
         var item = keyAt(point.x, point.y)
         if (!item) return
@@ -266,5 +277,7 @@ Rectangle {
     repeat: true
     onTriggered: { interval = 45; root.press(key) }
   }
-  onVisibleChanged: if (!visible) { repeat.stop(); release(); shift = ""; symbols = false }
+  function reset() { repeat.stop(); release(); shift = ""; symbols = false }
+  onVisibleChanged: if (!visible) reset()
+  onLockedChanged: reset()
 }

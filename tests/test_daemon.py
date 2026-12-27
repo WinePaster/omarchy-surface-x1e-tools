@@ -103,6 +103,7 @@ class Daemon(unittest.TestCase):
         asked = (self.dir / "transform.switch").read_text().splitlines()
         self.assertEqual(len(asked), 2, "a reload drops the binding, so it must be made again")
         self.assertIn('switch:on:Microsoft Surface POS Tablet Mode Switch', asked[1])
+        self.assertIn('above_lock = 2', asked[1])
         # The keyboard comes back: upright and unlocked.
         (self.dir / "posture").write_text("laptop\n")
         self.expect(0)

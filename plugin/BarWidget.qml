@@ -2,6 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Lock.js" as Lock
 
 BarWidget {
   id: root
@@ -10,6 +11,8 @@ BarWidget {
   implicitHeight: button.implicitHeight
 
   property bool popupOpen: false
+  readonly property bool sessionLocked: !!root.bar && root.bar.sessionLocked === true
+  onSessionLockedChanged: Lock.set(sessionLocked)
   // What the shell needs to open the card from a command or a menu.
   readonly property bool opened: popupOpen
   function open() { popupOpen = true }

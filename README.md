@@ -57,7 +57,12 @@ input method, and Ctrl, Alt and Super hold until the next key, so Super then Ent
 It takes fcitx5's on-screen keyboard interface only while the machine is a tablet or the keyboard is
 open. Another on-screen keyboard that uses the same interface can't run beside it.
 
-It can't type on the lock screen, at the disk password or into Omarchy's menu.
+On the lock screen it is always up while the machine is a tablet, and only types: no Zhuyin, Ctrl, Alt
+or Super. Omarchy's lock screen is not changed. A Hyprland layer rule, `above_lock`, puts the keyboard
+above it; any program of yours that names its layer `surface-tools-keyboard` would get the same place.
+This needs the icon in the bar, which is where Omarchy tells the plugin about the lock.
+
+It can't type at the disk password or into Omarchy's menu.
 
 After an update that adds files to `plugin/`, run `omarchy restart shell`.
 
@@ -93,6 +98,8 @@ The power key and the system menu are set in your own files, `~/.config/hypr/bin
 
 ```bash
 tests/run        # everything, at the same time; the keyboard tests use a private fcitx5
+tests/lock DIR   # types on a real lock screen, in a Hyprland on a hidden workspace of this one
+tests/console DIR  # window sizes beside the keyboard, in the same way
 tests/look DIR   # pictures of each tab and of the keyboard
 ```
 

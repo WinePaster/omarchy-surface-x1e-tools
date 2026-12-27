@@ -12,6 +12,7 @@ only while the machine is a tablet or the keyboard is up.
 Commands on stdin, one a line:
   char MODS C | key MODS NAME | select N | prev | next | im
   MODS is "-" or some of ctrl,alt,shift,super.
+  raw char ... | raw key ... skips fcitx5: the lock screen's password field.
 Events on stdout, one JSON object a line, each with an "event":
   show, field {focused}, engine {name}, preedit {text}, candidates {items, prev, next, cursor}
 """
@@ -247,16 +248,22 @@ class Bridge:
         try:
             self.command(line.rstrip("\n"))
         except (BadCommand, ValueError) as error:
-            print(f"bad command: {error!r}", file=sys.stderr)
+            # This ends up in the journal, where nothing of a password may.
+            print("bad command" if line.startswith("raw ") else f"bad command: {error!r}", file=sys.stderr)
         return True
 
     def command(self, line):
         kind, _, rest = line.partition(" ")
+        raw = kind == "raw"
+        if raw:
+            kind, _, rest = rest.partition(" ")
         if kind in ("char", "key"):
             mods, _, what = rest.partition(" ")
             pressed = parse_key(kind, mods, what)
+            if raw:
+                self.to_english()
             self.offered = 0
-            self.press(*pressed)
+            self.press(*pressed, raw=raw)
         elif kind == "select":
             if 0 <= int(rest) < self.offered:
                 self.offered = 0
@@ -270,14 +277,28 @@ class Bridge:
         else:
             raise BadCommand(line)
 
-    def press(self, keysym, code, state):
+    def to_english(self):
+        """Omarchy's lock screen does not tell fcitx5 that its field takes a password, so an
+        input method that is on would compose the password, and show it."""
+        if not self.engine or self.engine.startswith("keyboard-"):
+            return
+        self.engine = None
+        try:
+            # Waited for, so that no key overtakes it.
+            self.bus.call_sync(FCITX, *CONTROLLER, "Deactivate", None, None,
+                               self.Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+        except self.GLib.Error as error:
+            print(f"Deactivate: {error.message}", file=sys.stderr)
+        self.ask_engine()
+
+    def press(self, keysym, code, state, raw=False):
         def on_wayland():
             self.own_until = time.monotonic() + 0.5
             self.wayland.tap(code, state)
 
         composing = self.focused and self.engine and not self.engine.startswith("keyboard-")
         # Keypad keys need NumLock, and fcitx5 would lose that too.
-        if self.wayland and (not composing or state & ~virtual_keyboard.SHIFT):
+        if self.wayland and (raw or not composing or state & ~virtual_keyboard.SHIFT):
             on_wayland()
             return
         now = int(time.monotonic() * 1000) & 0xffffffff

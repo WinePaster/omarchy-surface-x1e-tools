@@ -1,9 +1,11 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "Lock.js" as Lock
 
 // One per session: holds the on-screen keyboard and the process that types for it.
 Item {
@@ -13,9 +15,15 @@ Item {
   property bool shown: false
   // Whether fcitx5 asked for the keyboard; one opened by hand stays until closed by hand.
   property bool automatic: false
+  // Hyprland draws the keyboard above the lock screen, by a rule that the rotation service adds.
+  // There it is always up on a tablet, and can only type.
+  property bool locked: Lock.locked
+  readonly property bool asleep: locked && quiet.isIdle
+  readonly property bool up: shown || (locked && tablet)
   property string engine: ""
   property string preedit: ""
-  property var candidates: ({ items: [], prev: false, next: false, cursor: -1 })
+  readonly property var nothing: ({ items: [], prev: false, next: false, cursor: -1 })
+  property var candidates: nothing
 
   function open(byField) {
     leaving.stop()
@@ -42,6 +50,37 @@ Item {
     }
   }
 
+  Component.onCompleted: Lock.listener = function(value) { root.locked = value }
+  Component.onDestruction: Lock.listener = null
+
+  // Omarchy turns the screen off after 5 quiet seconds on the lock screen, and Hyprland delivers the
+  // touch that wakes it before it counts as activity: that touch must not type into the password.
+  IdleMonitor {
+    id: quiet
+    enabled: root.locked && root.up
+    timeout: 5
+    respectInhibitors: false
+  }
+
+  // Omarchy's drop-down terminal (Super + `) covers the top half, so the keyboard fits below it and
+  // needs no room of its own. Taking room would squeeze the terminal: Omarchy sizes it by the gap
+  // below it, and does not size it again when the room changes.
+  property bool dropDown: false
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (event.name !== "activespecial") return
+      root.dropDown = event.data.startsWith("special:qconsole,")
+      // It was sized while the keyboard still took room. A changed tag has Omarchy look again.
+      if (root.dropDown && root.up) resize.restart()
+    }
+  }
+  Timer {
+    id: resize
+    interval: 150
+    onTriggered: Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.tag({ tag = 'surface-tools' })"])
+  }
+
   Timer { id: leaving; interval: 400; onTriggered: root.shown = false }
 
   ShellIpc {
@@ -54,7 +93,7 @@ Item {
       if (!root.tablet) root.hide()
     }
     function state(): string {
-      return JSON.stringify({ tablet: root.tablet, shown: root.shown, bridge: bridge.running, engine: root.engine })
+      return JSON.stringify({ tablet: root.tablet, shown: root.shown, locked: root.locked, up: root.up, bridge: bridge.running, engine: root.engine })
     }
   }
 
@@ -71,23 +110,23 @@ Item {
   Process {
     id: bridge
     command: ["surface-tools", "keyboard", "bridge"]
-    running: root.tablet || root.shown
+    running: root.tablet || root.up
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.receive(line) } }
     stderr: SplitParser { onRead: function(line) { console.warn("surface-tools keyboard:", line) } }
     onExited: {
       root.preedit = ""
-      root.candidates = { items: [], prev: false, next: false, cursor: -1 }
+      root.candidates = root.nothing
     }
   }
 
   PanelWindow {
     id: window
-    visible: root.shown
+    visible: root.up
     screen: Quickshell.screens.find(function(screen) { return /^eDP-/.test(screen.name) }) || null
     anchors { left: true; right: true; bottom: true }
     implicitHeight: keyboard.implicitHeight
-    exclusiveZone: implicitHeight
+    exclusiveZone: root.dropDown ? 0 : implicitHeight
     color: "transparent"
     WlrLayershell.namespace: "surface-tools-keyboard"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -96,10 +135,12 @@ Item {
     Keyboard {
       id: keyboard
       anchors.fill: parent
-      visible: root.shown
-      zhuyin: root.engine === "chewing"
-      preedit: root.preedit
-      candidates: root.candidates
+      visible: root.up
+      locked: root.locked
+      asleep: root.asleep
+      zhuyin: root.engine === "chewing" && !root.locked
+      preedit: root.locked ? "" : root.preedit
+      candidates: root.locked ? root.nothing : root.candidates
       onSend: function(line) { if (bridge.running) bridge.write(line + "\n") }
       onDismissed: root.hide()
     }

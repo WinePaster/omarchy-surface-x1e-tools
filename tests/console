@@ -1,0 +1,135 @@
+#!/bin/bash
+# Sizes of windows and of Omarchy's drop-down terminal beside the keyboard, in a Hyprland inside a
+# window on a hidden workspace of this one.
+# Usage: tests/console OUTPUT_DIR
+set -u
+here=$(realpath "$(dirname "$0")/..")
+if [[ ${1:-} != --inside ]]; then
+  out=$(realpath "$1")
+  home=$(mktemp -d "$XDG_RUNTIME_DIR/stt.XXXX")  # A socket path must be short.
+  trap 'rm -rf "$home"' EXIT
+  parent=$WAYLAND_DISPLAY; [[ $parent == /* ]] || parent=$XDG_RUNTIME_DIR/$parent
+  printf '#!/bin/bash\nexec env -i HOME=%q XDG_RUNTIME_DIR=%q PATH=%q LANG=C.UTF-8 PARENT=%q OUT=%q XDG_CURRENT_DESKTOP=Hyprland timeout -k 2 50 dbus-run-session -- %q --inside > %q 2>&1\n' \
+    "$home" "$home" "$here/bin:$PATH" "$parent" "$out" "$here/tests/console" "$home/log" > "$home/start"
+  chmod +x "$home/start"
+  hyprctl dispatch "hl.dsp.exec_cmd('$home/start', { workspace = 'special:surface-tools-test silent', float = true, size = '1440 960', render_unfocused = true, no_initial_focus = true })" > /dev/null
+  for _ in {1..100}; do [[ -e $home/result ]] && break; sleep 0.5; done
+  [[ -s $home/result ]] || { tail -40 "$home/log"; echo "FAIL: it did not finish"; exit 1; }
+  sleep 1
+  [[ -z ${DEBUG:-} ]] || grep -vE "portal|dbus-daemon|^$|xdph" "$home/log"
+  cat "$home/result"
+  ! grep -q FAIL "$home/result"
+  exit
+fi
+
+trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; [[ -e $HOME/result ]] || touch "$HOME/result"' EXIT
+export OMARCHY_PATH=/usr/share/omarchy
+cat > "$HOME/hyprland.lua" <<'LUA'
+hl.curve("easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } } })
+hl.config({ misc = { disable_hyprland_logo = true }, animations = { enabled = false }, xwayland = { enabled = false } })
+dofile("/usr/share/omarchy/default/hypr/qconsole.lua")
+hl.monitor({ output = "", mode = "1440x960", position = "0x0", scale = 1 })
+LUA
+PATH=$HOME/bin:$PATH WAYLAND_DISPLAY=$PARENT Hyprland --config "$HOME/hyprland.lua" > "$HOME/hyprland.log" 2>&1 &
+for _ in {1..80}; do
+  signature=$(ls "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | head -1)
+  socket=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-[0-9]*' ! -name '*.lock' | head -1)
+  [[ -n $signature && -n $socket && -S $XDG_RUNTIME_DIR/hypr/$signature/.socket.sock ]] && break
+  sleep 0.1
+done
+export HYPRLAND_INSTANCE_SIGNATURE=$signature WAYLAND_DISPLAY=${socket##*/}
+sleep 1
+mkdir -p "$HOME/.config/fcitx5"
+python3 -c "import sys; sys.path[:0] = ['$here', '$here/tests']; import test_keyboard as t; print(t.PROFILE)" > "$HOME/.config/fcitx5/profile"
+printf '[Behavior]\nActiveByDefault=True\n' > "$HOME/.config/fcitx5/config"
+fcitx5 --disable=xcb,xim,notificationitem,clipboard > "$HOME/fcitx.log" 2>&1 &
+
+config=$HOME/shell
+mkdir -p "$config"
+for item in "$OMARCHY_PATH"/shell/*; do
+  [[ ${item##*/} == shell.qml ]] || ln -s "$item" "$config/${item##*/}"
+done
+cp -r "$here/plugin" "$config/surfacetools"
+# The keyboard belongs on the built-in panel, which this Hyprland does not have.
+# A virtual pointer moves before it clicks, which ends the quiet that a finger would still find.
+sed -i 's|/^eDP-/|/./|; s|^      asleep: root.asleep|      asleep: root.asleep \|\| root.held|; s|^  property bool tablet: false|&\n  property bool held: false|' \
+  "$config/surfacetools/Service.qml"
+cat > "$config/shell.qml" <<'QML'
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import "plugins/lock"
+import "surfacetools"
+import "surfacetools" as Plugin  // Omarchy has a BarWidget too.
+import qs.Ui
+ShellRoot {
+  id: shell
+  property string password: ""
+  Service { id: service }
+  // As Omarchy's bar does it: the icon hears of the lock, and tells the service.
+  PluginBarApi { id: fakeBar; pluginId: "m4ore.surface-tools"; moduleName: pluginId; sessionLocked: lock.locked }
+  Item { Plugin.BarWidget { bar: fakeBar } }
+  Timer { interval: 1500; running: true; onTriggered: { service.tablet = false } }
+  IpcHandler {
+    target: "test"
+    function keyboard(mode: string): void { if (mode === "on") service.open(false); else service.hide() }
+    function lock(): void { lock.locked = true }
+    function unlock(): void { lock.locked = false }
+    function password(): string { return shell.password }
+    function clear(): void { shell.password = "" }
+    function asleep(): string { return String(service.asleep) }
+    function sleep(mode: string): void { service.held = mode === "on" }
+    function secure(): string { return String(lock.secure) }
+    function state(): string { return "up=" + service.up + " locked=" + service.locked + " engine=" + service.engine }
+  }
+  WlSessionLock {
+    id: lock
+    WlSessionLockSurface {
+      LockView {
+        anchors.fill: parent
+        loadBackground: false
+        passwordText: shell.password
+        onPasswordTextEdited: function(text) { shell.password = text }
+        onSubmitPassword: function(text) { shell.password = "submitted:" + text }
+      }
+    }
+  }
+}
+QML
+# As in an Omarchy session: this is how fcitx5 learns that the field takes a password.
+QT_IM_MODULE=fcitx quickshell -p "$config" --no-color > "$HOME/shell.log" 2>&1 &
+sleep 4
+ask() { quickshell -p "$config" ipc call test "$@"; }
+announce() { python3 -c "import sys; sys.path.insert(0, '$here'); from surface_tools import rotation; rotation.announce('Test Switch', 'true')"; }
+# The window reaches its size only after a while.
+measure() { read -r width height < <(hyprctl monitors -j | jq -r '.[0] | "\(.width / .scale | floor) \(.height / .scale | floor)"'); }
+press() { measure; python3 "$here/tests/pointer.py" "$width" "$height" "$@"; sleep 0.3; }
+check() { if [[ $2 == "$3" ]]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', wanted '$3'"; fi >> "$HOME/checks"; }
+
+mkdir "$HOME/bin"; printf '#!/bin/bash\nexec foot --config=/dev/null\n' > "$HOME/bin/omarchy-agent"; chmod +x "$HOME/bin/omarchy-agent"
+foot --config=/dev/null > /dev/null 2>&1 &
+sleep 2
+show() { sleep 1.2; echo "$1: $(hyprctl clients -j | jq -c '[.[]|[.workspace.name,.at[1],.size[1]]]') reserved $(hyprctl monitors -j | jq -c '.[0].reserved')" >> "$HOME/checks"; }
+check "the keyboard loads" "$(ask state | cut -d" " -f2)" "locked=false"
+ask keyboard off
+console() { hyprctl dispatch 'hl.dsp.workspace.toggle_special("qconsole")' > /dev/null; }
+height() { sleep 1.2; hyprctl clients -j | jq "[.[] | select(.workspace.name == \"$1\") | .size[1]][0]"; }
+full=$(height 1)
+console; sleep 1; half=$(height special:qconsole)
+ask keyboard on
+check "a terminal that is open keeps its size" "$(height special:qconsole)" "$half"
+check "with the keyboard up" "$(ask state | cut -d" " -f1)" "up=true"
+grim "$OUT/console.png"
+ask keyboard off
+check "and when the keyboard goes" "$(height special:qconsole)" "$half"
+console; ask keyboard on
+less=$(height 1)
+check "other windows make room" "$((less < full && less > full / 2))" 1
+console
+check "a terminal opened beside the keyboard is as large" "$(height special:qconsole)" "$half"
+console
+check "the room comes back when it closes" "$(height 1)" "$less"
+ask keyboard off
+check "and all of it without the keyboard" "$(height 1)" "$full"
+mv "$HOME/checks" "$HOME/result"
