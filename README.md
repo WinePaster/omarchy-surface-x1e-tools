@@ -28,6 +28,11 @@ surface-tools fix apply # asks for your password
 | `rotate auto` | Unlocks |
 | `tablet auto\|on\|off` | Follows the keyboard, or forces tablet mode |
 | `keyboard show\|hide\|toggle` | The on-screen keyboard |
+| `dictation on\|superwhisper\|off` | What Omarchy's dictation keys reach: our own service, Superwhisper with its text converted, or Superwhisper alone |
+| `dictation start\|stop\|toggle\|cancel` | Records, and pastes what was said |
+| `dictation again`, `history`, `forget` | Pastes the last text again; prints or deletes what was dictated |
+| `dictation transcribe FILE` | Prints the text of a sound or video file |
+| `dictation words` | Edits the names and terms to know |
 | `pair pen\|keyboard\|forget-pen` | Runs Omarchy's own pairing tools |
 | `power limit on\|off\|once`, `power profile NAME` | Charge limit and power profile |
 
@@ -56,6 +61,34 @@ It can't type on the lock screen, at the disk password or into Omarchy's menu.
 
 After an update that adds files to `plugin/`, run `omarchy restart shell`.
 
+## Dictation
+
+```bash
+scripts/install-dictation.sh   # the speech model (1.5 GB) and its engine, into ~/.local/share/surface-tools
+surface-tools dictation on     # takes over Omarchy's dictation keys and stops Superwhisper's service
+```
+
+Hold Right Alt and talk, or press Alt+Space to start and again to stop; Escape drops the recording.
+The text is pasted where the cursor is, in Taiwan's characters, words and punctuation. Everything
+happens on this machine, and the microphone is open only while recording.
+
+`surface-tools-dictation.service` keeps Qwen3-ASR 1.7B loaded in transcribe.cpp, on the CPU. Silero VAD
+listens along: silence never reaches the model, which would make words up, and a long dictation is
+written down part by part at its pauses, so only the last part is left to wait for.
+
+`~/.config/surface-tools/words.txt` lists names and terms, one a line; `heard => meant` replaces what is
+still wrong. The last 500 texts, not the sound, are kept in `~/.local/state/surface-tools/dictations.jsonl`.
+
+`surface-tools dictation superwhisper` goes back to Superwhisper, as does the Dictation tab of the card. It
+writes Chinese in Simplified, so its own pasting is turned off and `surface-tools.service` converts and
+pastes each text; `dictation off` leaves it alone altogether.
+
+Recording and recognition are in `surface_tools/listen.py`, the text in `text.py`, and the choice between
+the two programs in `dictation.py`.
+
+The power key and the system menu are set in your own files, `~/.config/hypr/bindings.lua` and
+`~/.config/omarchy/extensions/omarchy-menu.jsonc`, which the installer leaves alone.
+
 ## Tests
 
 ```bash
@@ -67,3 +100,7 @@ tests/look DIR   # pictures of each tab and of the keyboard
 
 The accelerometer rule and its mount matrix come from
 [GeneralPawz/sp11-sensors](https://github.com/GeneralPawz/sp11-sensors) (BSD-3-Clause).
+
+Dictation uses [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT),
+[Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache-2.0) and
+[Silero VAD](https://github.com/snakers4/silero-vad) (MIT). None of them is in this repository.

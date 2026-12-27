@@ -143,7 +143,7 @@ class Strings(unittest.TestCase):
 
 class Parser(unittest.TestCase):
     def test_commands(self):
-        for line in ("status --json", "status power tablet", "rotate cw", "fix apply palm", "power limit once"):
+        for line in ("status --json", "status power tablet", "rotate cw", "fix apply palm", "power limit once", "dictation finish"):
             cli.parser().parse_args(line.split())
 
 

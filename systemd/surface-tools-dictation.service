@@ -1,0 +1,13 @@
+[Unit]
+Description=Surface Tools: write down and paste what is said
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service
+
+[Service]
+ExecStart=%h/.local/bin/surface-tools dictation serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

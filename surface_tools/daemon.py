@@ -1,4 +1,4 @@
-"""Follows the hardware: turns the screen while the machine is a tablet.
+"""Follows the hardware: turns the screen while the machine is a tablet. Pastes dictations, too.
 
 The accelerometer is claimed only while it is needed, because reading it wakes
 the sensor DSP several times a second.
@@ -8,7 +8,7 @@ import signal
 import socket
 import sys
 
-from . import device, rotation, system
+from . import device, dictation, rotation, system
 
 SETTLE_MS = 350       # how long an orientation must hold before the screen follows
 POSTURE_POLL_S = 5    # backstop for the word Hyprland sends when the tablet switch changes
@@ -46,6 +46,7 @@ class Daemon:
         glib.timeout_add_seconds(POSTURE_POLL_S, self.on_poll)
         self.watch_hyprland()
         self.watch_switch()
+        self.dictation = dictation.Watcher(gio, log)
         self.update()
 
     # Sources of change

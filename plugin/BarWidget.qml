@@ -10,6 +10,9 @@ BarWidget {
   implicitHeight: button.implicitHeight
 
   property bool popupOpen: false
+  // What the shell needs to open the card from a command or a menu.
+  readonly property bool opened: popupOpen
+  function open() { popupOpen = true }
   function close() { popupOpen = false }
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -36,6 +39,10 @@ BarWidget {
       id: content
       width: parent.width
       active: root.popupOpen
+      onDismissed: function(command) {
+        root.close()
+        root.bar.run(command)
+      }
       onTerminal: function(args) {
         root.close()
         root.bar.run("omarchy-launch-floating-terminal-with-presentation surface-tools " + args)

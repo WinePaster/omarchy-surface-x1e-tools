@@ -7,9 +7,12 @@ here=$(realpath "$(dirname "$0")")
 command=$HOME/.local/bin/surface-tools
 plugin=$HOME/.config/omarchy/plugins/m4ore.surface-tools
 unit=$HOME/.config/systemd/user/surface-tools.service
+dictation=$HOME/.config/systemd/user/surface-tools-dictation.service
+adapter=$HOME/.local/bin/omarchy-dictation-surface-tools
+shortcuts=$HOME/.config/surface-tools/shortcuts.lua
 
 # Only links are replaced or removed, never a real file or folder.
-for path in "$command" "$plugin" "$unit"; do
+for path in "$command" "$plugin" "$unit" "$dictation" "$adapter" "$shortcuts"; do
   if [[ -e $path && ! -L $path ]]; then
     echo "$path exists and is not a link; move it away first" >&2
     exit 1
@@ -17,19 +20,24 @@ for path in "$command" "$plugin" "$unit"; do
 done
 
 if [[ ${1:-} == "--remove" ]]; then
-  systemctl --user disable --now surface-tools.service 2>/dev/null || true
+  "$here/bin/surface-tools" dictation off 2>/dev/null || true
+  systemctl --user disable --now surface-tools.service surface-tools-dictation.service 2>/dev/null || true
   omarchy plugin disable m4ore.surface-tools || true
-  rm -f "$command" "$plugin" "$unit"
+  rm -f "$command" "$plugin" "$unit" "$dictation" "$adapter" "$shortcuts"
   systemctl --user daemon-reload
+  echo "Your words, history and the speech model stay in ~/.config, ~/.local/state and ~/.local/share/surface-tools."
   echo "Removed. Undo the fixes in /etc with: $here/bin/surface-tools fix revert"
   exit 0
 fi
 
 "$here/bin/surface-tools" status --json tablet >/dev/null
-mkdir -p "${command%/*}" "${plugin%/*}" "${unit%/*}"
+mkdir -p "${command%/*}" "${plugin%/*}" "${unit%/*}" "${shortcuts%/*}"
 ln -sfn "$here/bin/surface-tools" "$command"
 ln -sfn "$here/plugin" "$plugin"
 ln -sfn "$here/systemd/surface-tools.service" "$unit"
+ln -sfn "$here/systemd/surface-tools-dictation.service" "$dictation"
+ln -sfn "$here/bin/omarchy-dictation-surface-tools" "$adapter"
+ln -sfn "$here/hypr/shortcuts.lua" "$shortcuts"
 systemctl --user daemon-reload
 systemctl --user enable --now surface-tools.service
 omarchy-shell shell reloadPlugins >/dev/null 2>&1 || true
@@ -37,3 +45,4 @@ omarchy plugin enable m4ore.surface-tools
 # A running shell keeps its list of a plugin's files, and misses new ones.
 omarchy restart shell >/dev/null 2>&1 || true
 echo "Installed. Next: surface-tools doctor"
+echo "For dictation: scripts/install-dictation.sh (1.5 GB), then surface-tools dictation on"

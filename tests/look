@@ -72,7 +72,7 @@ QML
   [[ -s $out/$name.png ]] || { echo "$name: did not render"; tail -5 "$config/log"; }
 }
 
-for tab in tablet pairing power doctor; do look "$tab" & done
+for tab in tablet pairing power dictation doctor; do look "$tab" & done
 board keyboard-zhuyin 1440 'zhuyin: true; preedit: "你好"; candidates: ({ items: ["是", "事", "市", "式", "世", "視", "試", "室"], prev: false, next: true, cursor: 0 })' &
 board keyboard-english 1440 'shift: "once"' &
 board keyboard-symbols 1440 'zhuyin: true; symbols: true' &

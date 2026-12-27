@@ -3,11 +3,24 @@ import argparse
 import json
 import os
 import sys
+import time
 
-from . import __version__, daemon, device, fixes, keyboard, rotation, status, system
+from . import __version__, daemon, device, dictation, fixes, keyboard, listen, rotation, status, system, text
 
 I18N = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "plugin", "i18n")
 MARKS = {"ok": "\033[32m✓\033[0m", "warn": "\033[33m!\033[0m", "fail": "\033[31m✗\033[0m"}
+
+DICTATION = {
+    "on": "our own service for Omarchy's dictation keys",
+    "superwhisper": "Superwhisper for those keys, its text in Traditional Chinese",
+    "off": "Superwhisper alone",
+    "start": "record", "stop": "stop, and paste the text", "toggle": "either of them",
+    "cancel": "drop the recording", "finish": "like stop, but fails when nothing is recorded",
+    "again": "paste the last text again", "status": "idle, recording or writing",
+    "transcribe": "print the text of a sound or video file", "words": "edit the names and terms to know",
+    "history": "print what was dictated", "copy": "copy the text of a time that status --json gives",
+    "forget": "delete the history", "serve": "run by systemd",
+}
 
 
 def catalog():
@@ -40,12 +53,12 @@ def cmd_status(profile, args):
 
 
 def cmd_doctor(profile, args):
-    text = catalog()
+    strings = catalog()
     checks = status.doctor(profile)
     print(profile["name"])
     for check in checks:
         hint = f"  → surface-tools fix apply {check['fix']}" if check["fix"] else ""
-        print(f" {MARKS[check['level']]} {text.get('check.' + check['id'], check['id'])}{hint}")
+        print(f" {MARKS[check['level']]} {strings.get('check.' + check['id'], check['id'])}{hint}")
     return 1 if any(check["level"] == "fail" for check in checks) else 0
 
 
@@ -118,6 +131,50 @@ def cmd_keyboard(profile, args):
     return code
 
 
+def cmd_dictation(profile, args):
+    action = args.action
+    if action == "serve":
+        listen.main(catalog())
+    elif action == "on":
+        dictation.use_own()
+    elif action == "superwhisper":
+        if not status.daemon_running():
+            raise text.DictationError("surface-tools.service is not running, so nothing would paste the text")
+        dictation.use_superwhisper(convert=True)
+    elif action == "off":
+        dictation.use_superwhisper(convert=False)
+    elif action == "finish":
+        return 0 if dictation.finish() else 1
+    elif action == "words":
+        if not os.path.exists(listen.WORDS):
+            listen.first_words()
+        hand_over("omarchy-launch-editor", listen.WORDS)
+    elif action == "history":
+        for entry in listen.history():
+            print(time.strftime("%Y-%m-%d %H:%M", time.localtime(entry["time"])), entry["text"], sep="  ")
+    elif action == "copy":
+        entries = [entry for entry in listen.history() if str(entry["time"]) == args.argument]
+        if not entries:
+            raise text.DictationError("no dictation from that time")
+        text.copy(entries[-1]["text"])
+    elif action == "forget":
+        listen.forget()
+    else:
+        command = action
+        if action == "transcribe":
+            if not args.argument:
+                raise text.DictationError("transcribe needs a file")
+            command += " " + os.path.realpath(args.argument)
+        answer = listen.ask(command, timeout=None if action == "transcribe" else 5)
+        if answer is None:
+            raise text.DictationError("the service does not answer; surface-tools dictation on starts it")
+        if not answer["ok"]:
+            raise text.DictationError(answer.get("error", "failed"))
+        if "text" in answer or "status" in answer:
+            print(answer.get("text", answer.get("status")))
+    return 0
+
+
 def cmd_power(profile, args):
     command = ("omarchy-powerprofiles-set", "autodetect", args.value) if args.what == "profile" \
         else ("omarchy-battery-limit", args.value)
@@ -150,6 +207,9 @@ def parser():
     command.add_argument("mode", choices=["auto", "on", "off"])
     command = add("keyboard", cmd_keyboard, "Show or hide the on-screen keyboard")
     command.add_argument("action", choices=["show", "hide", "toggle", "bridge"], help="bridge is run by the plugin")
+    command = add("dictation", cmd_dictation, "Write down and paste what you say, in Traditional Chinese")
+    command.add_argument("action", metavar="action", choices=DICTATION, help="; ".join(f"{name}: {what}" for name, what in DICTATION.items()))
+    command.add_argument("argument", nargs="?", help="for transcribe and copy")
     command = add("pair", cmd_pair, "Pair the pen or the keyboard")
     command.add_argument("what", choices=["pen", "keyboard", "forget-pen"])
     command = add("power", cmd_power, "Set the charge limit or the power profile")
@@ -167,6 +227,6 @@ def main(argv=None):
     except device.UnsupportedDevice as error:
         print(f"surface-tools: no profile for this machine ({error})", file=sys.stderr)
         return 3
-    except (fixes.FixError, rotation.RotationError) as error:
+    except (text.DictationError, fixes.FixError, rotation.RotationError) as error:
         print(f"surface-tools: {error}", file=sys.stderr)
         return 1

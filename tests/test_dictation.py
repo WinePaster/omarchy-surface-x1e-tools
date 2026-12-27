@@ -1,0 +1,311 @@
+"""Dictation without a speech model: made-up sound, in which a frame is speech when it is loud."""
+import array
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+from surface_tools import dictation, listen, system, text  # noqa: E402
+
+
+def sound(*parts):
+    """Samples for (is it speech, frames) pairs."""
+    return array.array("f", [value for loud, frames in parts for value in [float(loud)] * (frames * listen.FRAME)])
+
+
+def judge():
+    rest = array.array("f")
+
+    def feed(samples):
+        rest.extend(samples)
+        found = []
+        while len(rest) >= listen.FRAME:
+            found.append(rest[0])
+            del rest[:listen.FRAME]
+        return found
+    return feed
+
+
+class Engine:
+    """Writes how many frames of speech it got."""
+
+    def __init__(self):
+        self.terms = []
+
+    def listener(self):
+        return judge()
+
+    def write(self, samples, terms):
+        self.terms = terms
+        return f"聽{round(sum(samples) / listen.FRAME)}"
+
+
+class Cutting(unittest.TestCase):
+    def cut(self, samples, step=700):
+        parts, found = listen.Parts(judge()), []
+        for start in range(0, len(samples), step):
+            found.append(parts.feed(samples[start:start + step]))
+        return [round(sum(part) / listen.FRAME) for part in [*found, parts.cut()] if part]
+
+    def test_silence_and_clicks_are_nothing(self):
+        self.assertEqual(self.cut(sound((0, 400))), [])
+        self.assertEqual(self.cut(sound((0, 40), (1, 3), (0, 40))), [])
+
+    def test_a_short_dictation_is_one_part_whatever_its_pauses(self):
+        self.assertEqual(self.cut(sound((0, 20), (1, 60), (0, 40), (1, 60), (0, 5))), [120])
+
+    def test_a_long_one_is_cut_at_its_pauses_and_loses_nothing(self):
+        samples = sound((0, 50), (1, 300), (0, 30), (1, 280), (0, 10), (1, 40), (0, 25), (1, 90))
+        self.assertEqual(self.cut(samples), [300, 320, 90])
+
+    def test_talking_on_without_a_pause(self):
+        self.assertEqual(self.cut(sound((1, 900)), step=5000), [900])
+
+    def test_silence_is_left_out(self):
+        parts = listen.Parts(judge())
+        parts.feed(sound((0, 500), (1, 50), (0, 15)))
+        self.assertEqual(len(parts.cut()) // listen.FRAME, 50 + 2 * listen.PADDING)
+
+
+class Words(unittest.TestCase):
+    def test_file(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt") as handle:
+            handle.write("# names\n\n Omarchy \n奧馬奇 => Omarchy\n嗯=>\n=> x\n")
+            handle.flush()
+            self.assertEqual(listen.words(handle.name), (["Omarchy"], [("奧馬奇", "Omarchy"), ("嗯", "")]))
+        self.assertEqual(listen.words("/nonexistent"), ([], []))
+
+    def test_an_echo_of_the_list_is_no_dictation(self):
+        terms = ["Surface", "Surface Tools", "Omarchy", "commit"]
+        self.assertTrue(listen.echoed("Surface, Surface Tools, Omarchy, commit.", terms))
+        self.assertFalse(listen.echoed("Surface Tools", terms))
+        self.assertFalse(listen.echoed("Omarchy 的 Surface Tools 可以 commit 嗎？", terms))
+        self.assertFalse(listen.echoed("", terms))
+
+    def test_joining(self):
+        self.assertEqual(listen.join(["你好。", "", " Surface", "is here.", "Yes", "好"]), "你好。Surface is here. Yes好")
+
+    def test_polish(self):
+        self.assertEqual(listen.polish("打开奥马奇", [("奧馬奇", "Omarchy")]), "開啟Omarchy")
+        self.assertEqual(listen.polish("国会に行く"), "国会に行く")
+
+
+class Dictating(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        for name in ("RUNTIME", "STATE", "CONFIG"):
+            self.enterContext(mock.patch.object(listen, name, directory.name))
+        for name, file in (("RECORDING", "recording"), ("WORDS", "words.txt"), ("SOCKET", "socket")):
+            self.enterContext(mock.patch.object(listen, name, f"{directory.name}/{file}"))
+        self.enterContext(mock.patch("builtins.print"))
+        self.pasted, self.shown = [], []
+        self.service = listen.Service(Engine(), open_microphone=lambda: self.microphone, paste=self.pasted.append, show=self.shown.append)
+        self.hear((1, 40), (0, 10))
+
+    def hear(self, *parts):
+        """A microphone that has this to say, and then stays silent."""
+        # From a file, not in the arguments; tail keeps the pipe open.
+        path = tempfile.mkstemp(dir=listen.RUNTIME)[1]
+        pathlib.Path(path).write_bytes(sound(*parts).tobytes())
+        self.microphone = subprocess.Popen(["tail", "-c", "+1", "-f", path], stdout=subprocess.PIPE)
+        self.addCleanup(self.close, self.microphone)
+
+    @staticmethod
+    def close(microphone):
+        microphone.kill()
+        microphone.wait()
+        microphone.stdout.close()
+
+    def until(self, condition):
+        end = time.monotonic() + 10
+        while not condition():
+            self.assertLess(time.monotonic(), end, "nothing happened")
+            time.sleep(0.01)
+
+    def heard(self):
+        self.until(lambda: "listening" in self.shown)
+        time.sleep(0.1)
+
+    def test_start_and_stop(self):
+        self.assertEqual(self.service.answer("finish"), {"ok": False})
+        self.service.answer("start")
+        self.service.answer("start")
+        self.assertTrue(os.path.exists(listen.RECORDING))
+        self.assertEqual(self.service.status(), "recording")
+        self.heard()
+        self.assertEqual(self.service.answer("finish"), {"ok": True})
+        self.assertFalse(os.path.exists(listen.RECORDING))
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual(self.pasted, ["聽40"])
+        self.assertEqual(self.shown, ["listening", "writing", "closed"])
+        self.assertEqual([entry["text"] for entry in listen.history()], ["聽40"])
+        self.assertEqual(os.stat(f"{listen.STATE}/dictations.jsonl").st_mode & 0o777, 0o600)
+        self.service.answer("again")
+        self.assertEqual(self.pasted, ["聽40"] * 2)
+
+    def test_cancel_pastes_and_keeps_nothing(self):
+        self.service.answer("toggle")
+        self.heard()
+        self.service.answer("cancel")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual((self.pasted, listen.history(), self.shown[-1]), ([], [], "closed"))
+        self.assertFalse(self.service.answer("again")["ok"])
+
+    def test_silence(self):
+        self.hear((0, 100))
+        self.service.answer("toggle")
+        self.heard()
+        self.service.answer("toggle")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual((self.pasted, self.shown[-1]), ([], "nothing"))
+
+    def test_the_next_can_start_while_the_last_is_written(self):
+        gate = threading.Event()
+        write = self.service.engine.write
+        self.service.engine.write = lambda *args: gate.wait(10) and write(*args)
+        self.service.answer("start")
+        self.heard()
+        self.service.answer("stop")
+        self.hear((1, 70))
+        self.shown.clear()
+        self.service.answer("start")
+        self.assertEqual(self.service.status(), "recording")
+        self.heard()
+        gate.set()
+        self.until(lambda: self.pasted)
+        self.assertEqual(self.shown[-1], "listening")
+        self.service.answer("stop")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual(self.pasted, ["聽40", "聽70"])
+
+    def test_a_microphone_that_goes_away(self):
+        self.microphone.kill()
+        self.service.answer("start")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual((self.pasted, self.shown[-1]), ([], "failed"))
+        self.assertFalse(os.path.exists(listen.RECORDING))
+
+    def test_failing_to_paste_is_shown_and_not_the_end(self):
+        self.service.paste = mock.Mock(side_effect=text.DictationError("no window"))
+        self.service.answer("start")
+        self.heard()
+        self.service.answer("stop")
+        self.until(lambda: self.service.status() == "idle")
+        self.assertEqual(self.shown[-1], "failed")
+        self.assertEqual(len(listen.history()), 1)
+
+    def test_history_is_bounded_and_can_be_forgotten(self):
+        with mock.patch.object(listen, "HISTORY", 2):
+            for word in "一二三":
+                listen.remember(word, 1)
+        self.assertEqual([entry["text"] for entry in listen.history()], ["二", "三"])
+        listen.forget()
+        listen.forget()
+        self.assertEqual(listen.history(), [])
+
+    def test_a_file(self):
+        with tempfile.NamedTemporaryFile(suffix=".wav") as handle:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=1:d=2:s=16000", handle.name], check=True)
+            answer = self.service.answer(f"transcribe {handle.name}")
+        self.assertRegex(answer["text"], r"^聽\d+$")
+        with self.assertRaises(text.DictationError):
+            self.service.answer("transcribe /nonexistent.wav")
+
+
+class Text(unittest.TestCase):
+    def test_text(self):
+        for heard, want in (
+            ("我讲完了,你看看结果。", "我講完了，你看看結果。"),
+            ("这个软件的默认设置在哪里?", "這個軟體的預設設定在哪裡？"),
+            ("打开 Surface, 然后下午 3:30 开会.", "開啟 Surface，然後下午 3:30 開會。"),
+            ("版本是v1.2,对吗", "版本是v1.2，對嗎"),
+            ("Hello, world: 3:30.", "Hello, world: 3:30."),
+        ):
+            self.assertEqual(text.traditional(heard), want)
+
+    def test_without_opencc_the_words_survive(self):
+        with mock.patch.object(system, "run", return_value=(127, "", "not found")):
+            self.assertEqual(text.traditional("讲完了,好"), "讲完了,好")
+
+    def test_each_dictation_is_pasted_once_and_only_if_left_to_us(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=directory), \
+                mock.patch.object(dictation, "paste") as paste:
+            path = pathlib.Path(directory, "superwhisper/last.json")
+            path.parent.mkdir()
+
+            def finished(number, **changes):
+                path.write_text(json.dumps({"createdAt": 5, "session_id": number, "delivery": "clipboard",
+                                            "language": "zh", "text": "测试", **changes}))
+            finished(1)
+            lines = []
+            watcher = dictation.Watcher(mock.MagicMock(), lines.append)
+            watcher.on_change()  # One from before the daemon started.
+            finished(2, delivery="paste_sent")
+            watcher.on_change()
+            finished(3, text=" ")
+            watcher.on_change()
+            path.write_text('{"error": "no microphone"}')
+            watcher.on_change()
+            path.write_text("[")
+            watcher.on_change()
+            paste.assert_not_called()
+            finished(4)
+            watcher.on_change()
+            watcher.on_change()
+            paste.assert_called_once_with("測試")
+            self.assertNotIn("测试", "".join(lines))
+            finished(5, language="ja", text="国会")
+            watcher.on_change()
+            paste.assert_called_with("国会")
+
+    def test_switching_back_and_forth(self):
+        calls = []
+
+        def run(*command, **_):
+            calls.append(" ".join(command))
+            return 0, '{"config": {"autoPasteEnabled": false}}', ""
+        with mock.patch.object(system, "run", run), mock.patch.object(listen, "installed", return_value=True), \
+                mock.patch.object(listen, "ask", return_value={"ok": True}), \
+                mock.patch.object(dictation, "backend", return_value="surface-tools"):
+            dictation.use_superwhisper(convert=True)
+            dictation.use_own()
+        # Disabling removes the link to the unit, so it is enabled by its path. The keys move last.
+        self.assertTrue(os.path.exists(dictation.UNIT))
+        self.assertLess(calls.index("systemctl --user disable --now surface-tools-dictation.service"),
+                        calls.index(f"systemctl --user enable --now {dictation.UNIT}"))
+        self.assertLess(calls.index(f"systemctl --user enable --now {dictation.UNIT}"),
+                        calls.index("omarchy-dictation-use surface-tools"))
+        self.assertLess(calls.index("omarchy-dictation-use surface-tools"),
+                        calls.index("systemctl --user disable --now superwhisper.service"))
+
+    def test_nothing_changes_without_the_model(self):
+        with mock.patch.object(listen, "installed", return_value=False), mock.patch.object(system, "run") as run:
+            with self.assertRaises(text.DictationError):
+                dictation.use_own()
+            run.assert_not_called()
+
+    def test_the_power_key_gets_its_menu_when_nothing_records(self):
+        never = mock.patch.object(system, "run", side_effect=AssertionError("this would start Superwhisper"))
+        with mock.patch.object(dictation, "backend", return_value="surface-tools"), never:
+            for answer in ({"ok": False}, None):
+                with mock.patch.object(listen, "ask", return_value=answer):
+                    self.assertFalse(dictation.finish())
+            with mock.patch.object(listen, "ask", return_value={"ok": True}):
+                self.assertTrue(dictation.finish())
+
+    @mock.patch.object(dictation, "backend", return_value="superwhisper")
+    @mock.patch.object(listen, "ask", return_value=None)
+    def test_the_power_key_with_superwhisper(self, *_):
+        with mock.patch.object(system, "run", return_value=(0, '{"phase": "idle"}', "")):
+            self.assertFalse(dictation.finish())
+        with mock.patch.object(system, "run", return_value=(127, "", "not found")):
+            self.assertFalse(dictation.finish())

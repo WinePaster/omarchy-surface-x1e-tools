@@ -16,10 +16,13 @@ Item {
   readonly property var tablet: info && info.tablet ? info.tablet : ({})
   readonly property var pairing: info && info.pairing ? info.pairing : ({ pens: [], keyboards: [] })
   readonly property var power: info && info.power ? info.power : ({ profiles: [] })
+  readonly property var dictation: info && info.dictation ? info.dictation : ({ recent: [] })
   readonly property var checks: info && info.doctor ? info.doctor : []
 
 
   signal terminal(string args)
+  // The card has to go first, so that the text lands in the window behind it.
+  signal dismissed(string args)
 
   function refresh() { if (!reader.running) reader.running = true }
 
@@ -76,11 +79,12 @@ Item {
           { id: "tablet", icon: "󰓶" },
           { id: "pairing", icon: "󰏫" },
           { id: "power", icon: "󰁹" },
+          { id: "dictation", icon: "󰍬" },
           { id: "doctor", icon: "󰓙" }
         ]
         delegate: TouchButton {
           required property var modelData
-          width: (tabs.width - tabs.spacing * 3) / 4
+          width: (tabs.width - tabs.spacing * 4) / 5
           iconText: modelData.icon
           text: strings.t("tab." + modelData.id)
           selected: root.tab === modelData.id
@@ -270,6 +274,94 @@ Item {
             text: modelData === "on" ? root.reading(root.power.limit_end, "%") : strings.t("power.limit." + modelData)
             selected: root.power.limit === modelData
             onClicked: root.act(["power", "limit", modelData])
+          }
+        }
+      }
+    }
+
+    // Dictation
+    Column {
+      visible: root.tab === "dictation"
+      width: parent.width
+      spacing: Style.space(10)
+
+      InfoRow {
+        // Superwhisper shows its own.
+        visible: root.dictation.backend === "surface-tools"
+        label: strings.t("dictation.state")
+        value: root.info ? strings.t("dictation.state." + root.dictation.state) : "–"
+      }
+      PlainText {
+        visible: root.dictation.installed === false
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: strings.t("dictation.missing")
+        opacity: 0.7
+      }
+      TouchButton {
+        width: parent.width
+        iconText: root.dictation.state === "recording" ? "󰓛" : "󰍬"
+        text: strings.t(root.dictation.state === "recording" ? "dictation.stop" : "dictation.start")
+        selected: root.dictation.state === "recording"
+        onClicked: root.dismissed("omarchy-dictation toggle")
+      }
+      PanelSectionHeader { text: strings.t("dictation.recent"); foreground: Commons.Color.popups.text }
+      PlainText {
+        visible: root.dictation.recent.length === 0
+        text: strings.t("dictation.none")
+        opacity: 0.7
+      }
+      Repeater {
+        model: root.dictation.recent
+        delegate: Item {
+          id: entry
+          required property var modelData
+          width: parent.width
+          implicitHeight: words.implicitHeight + Style.space(12)
+          PlainText {
+            id: words
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            text: entry.modelData.text
+            opacity: tap.pressed ? 0.5 : 1
+          }
+          TapHandler { id: tap; onTapped: root.act(["dictation", "copy", String(entry.modelData.time)]) }
+        }
+      }
+      Row {
+        id: wordButtons
+        width: parent.width
+        spacing: Style.space(6)
+        TouchButton {
+          width: (wordButtons.width - wordButtons.spacing) / 2
+          text: strings.t("dictation.words")
+          onClicked: root.dismissed("surface-tools dictation words")
+        }
+        TouchButton {
+          width: (wordButtons.width - wordButtons.spacing) / 2
+          visible: root.dictation.recent.length > 0
+          text: strings.t("dictation.forget")
+          onClicked: root.act(["dictation", "forget"])
+        }
+      }
+      PanelSectionHeader { text: strings.t("dictation.engine"); foreground: Commons.Color.popups.text }
+      Row {
+        id: engines
+        width: parent.width
+        spacing: Style.space(6)
+        Repeater {
+          model: [
+            { backend: "surface-tools", name: "Surface Tools", action: "on" },
+            { backend: "superwhisper", name: "Superwhisper", action: "superwhisper" }
+          ]
+          delegate: TouchButton {
+            required property var modelData
+            width: (engines.width - engines.spacing) / 2
+            text: modelData.name
+            selected: root.dictation.backend === modelData.backend
+            onClicked: if (!selected) root.act(["dictation", modelData.action])
           }
         }
       }

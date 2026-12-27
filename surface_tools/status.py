@@ -3,7 +3,7 @@ import glob
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import device, fixes, rotation, system
+from . import device, dictation, fixes, listen, rotation, system
 
 BATTERY = "/sys/class/power_supply/qcom-battmgr-bat"
 SENSOR_PROXY = ("net.hadess.SensorProxy", "/net/hadess/SensorProxy", "net.hadess.SensorProxy")
@@ -86,6 +86,16 @@ def power(profile):
     }
 
 
+def dictated():
+    answer = listen.ask("status", timeout=1)
+    return {
+        "installed": listen.installed(),
+        "backend": dictation.backend(),
+        "state": answer["status"] if answer else "off",
+        "recent": [{"time": entry["time"], "text": entry["text"][:200]} for entry in listen.history()[:-4:-1]],
+    }
+
+
 def service_active(pattern):
     out = system.run("systemctl", "list-units", "--state=active", "--plain", "--no-legend", pattern)[1]
     return bool(out)
@@ -116,7 +126,7 @@ def doctor(profile):
             for name, good, bad in checks]
 
 
-SECTIONS = ("tablet", "pairing", "power", "doctor", "fixes")
+SECTIONS = ("tablet", "pairing", "power", "doctor", "fixes", "dictation")
 
 
 def collect(profile, settings, sections=SECTIONS):
@@ -125,6 +135,7 @@ def collect(profile, settings, sections=SECTIONS):
         "pairing": lambda: pairing(profile),
         "power": lambda: power(profile),
         "doctor": lambda: doctor(profile),
+        "dictation": dictated,
         "fixes": lambda: {fix["id"]: fixes.state(fix) for fix in profile["fixes"]},
     }
     with ThreadPoolExecutor() as pool:
