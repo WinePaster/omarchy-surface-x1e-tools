@@ -7,6 +7,7 @@ import glob
 import json
 import math
 import os
+import socket
 
 from . import system
 
@@ -115,6 +116,21 @@ class Follower:
         return want
 
 
+def hyprland_lights(connector):
+    """Whether Hyprland keeps the panel on, by its socket: this may be asked every second."""
+    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "hypr",
+                        os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", ""), ".socket.sock")
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(1)
+            client.connect(path)
+            client.sendall(b"j/monitors")
+            answer = b"".join(iter(lambda: client.recv(65536), b""))
+        return any(connector.endswith(monitor["name"]) and monitor["dpmsStatus"] for monitor in json.loads(answer))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 class Brightness:
     """The panel's side of it: the light sensor, the backlight, and the way between two levels."""
 
@@ -129,7 +145,9 @@ class Brightness:
         self.lux = None
 
     def lit(self):
-        return system.read(self.dpms, "On") == "On"
+        # The kernel also says Off, for a moment or longer, while a lit panel refreshes itself. Hyprland
+        # knows better, but costs more to ask.
+        return system.read(self.dpms, "On") == "On" or hyprland_lights(os.path.basename(os.path.dirname(self.dpms)))
 
     def wanted(self, enabled):
         return bool(enabled and self.most and self.lit())

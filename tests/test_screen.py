@@ -1,8 +1,11 @@
 """The curve of light and brightness, and the choice of a refresh rate."""
 import pathlib
+import socket
 import sys
 import tempfile
+import threading
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from surface_tools import brightness, refresh
@@ -78,6 +81,29 @@ class Follower(unittest.TestCase):
         self.assertIsNone(self.memory.load())
         self.memory.save("x")
         self.assertIsNone(self.memory.load())
+
+
+class Lit(unittest.TestCase):
+    def test_asks_hyprland_when_the_kernel_says_off(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (pathlib.Path(folder) / "hypr/x").mkdir(parents=True)
+            server = socket.socket(socket.AF_UNIX)
+            self.addCleanup(server.close)
+            server.bind(f"{folder}/hypr/x/.socket.sock")
+            server.listen()
+
+            def answer():
+                for on in ("true", "false"):
+                    client, _ = server.accept()
+                    client.recv(100)
+                    client.sendall(b'[{"name": "eDP-1", "dpmsStatus": %s}]' % on.encode())
+                    client.close()
+            threading.Thread(target=answer, daemon=True).start()
+            with unittest.mock.patch.dict("os.environ", XDG_RUNTIME_DIR=folder, HYPRLAND_INSTANCE_SIGNATURE="x"):
+                self.assertTrue(brightness.hyprland_lights("card1-eDP-1"))
+                self.assertFalse(brightness.hyprland_lights("card1-eDP-1"))
+            with unittest.mock.patch.dict("os.environ", XDG_RUNTIME_DIR=folder, HYPRLAND_INSTANCE_SIGNATURE="gone"):
+                self.assertFalse(brightness.hyprland_lights("card1-eDP-1"))
 
 
 class Rate(unittest.TestCase):
