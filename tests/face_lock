@@ -107,16 +107,19 @@ for _ in {1..40}; do [[ -n $(ask locked 2>/dev/null | grep false) ]] && break; s
 hyprctl reload > /dev/null; sleep 1
 python3 -c "import sys; sys.path.insert(0, '$here'); from surface_tools import rotation; rotation.announce('Test Switch', 'true')"
 
+# A real key, since only that ends the quiet.
+press() { wtype -k Shift_L; }
 ask lock; sleep 3.5
 check "locked, and it knows of the face" "$(ask state)" "locked=true secure=true face=true paused=false broken=false"
 check "whoever just locked it stays locked out" "$(ask locked) $(asked)" "true 0"
-sleep 6
+press; sleep 1.5
+check "a touch after 2 quiet seconds and the face open it" "$(ask locked) $(asked)" "false 1"
+rm -f "$HOME/asked" "$HOME/calls"; ask lock; sleep 9.5
 # A pointer that crosses the window wakes the lock, as it should, and the face then opens it.
 check "no hand touched this window; otherwise run it again" "$(calls omarchy-system-wake)" 1
 check "the screen is off, and nobody was asked for a face" "$(ask state | grep -o 'paused=.*') $(asked)" "paused=true broken=false 0"
-check "a face counts from now on" "$(from)" 0
-ask wake; sleep 1.5
-check "a touch and the face open it" "$(ask locked) $(asked)" "false 1"
+press; sleep 1.5
+check "a touch and the face open the dark screen too" "$(ask locked) $(asked)" "false 1"
 check "nothing is left for the next time" "$(from)" none
 
 echo no > "$HOME/answer"

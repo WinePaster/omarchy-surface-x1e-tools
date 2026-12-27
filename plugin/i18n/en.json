@@ -289,5 +289,5 @@
   "face.card.lock": "Unlock the screen with",
   "face.card.on": "Face or password",
   "face.card.off": "Password only",
-  "face.card.how": "Once the screen has gone dark, touch the machine and look at the camera. Right after locking, a face does not count yet."
+  "face.card.how": "Touch the machine and look at the camera. Right after locking, leave it alone for 2 seconds first."
 }

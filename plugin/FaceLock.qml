@@ -22,8 +22,8 @@ Item {
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   // Whoever locks the screen still sits before it, and would open it again at once. So a face counts
-  // after 10 seconds, or when the screen has gone dark: Omarchy turns it off after 5 quiet seconds,
-  // and stops asking for a face until somebody touches the machine.
+  // from the first touch after 2 quiet seconds, or after 10 seconds. Omarchy turns the screen off after
+  // 5 quiet ones, and stops asking for a face until somebody touches the machine.
   onWatchingChanged: {
     if (root.watching) root.tell('rm -f face-strangers face-state; echo $(($(date +%s) + 10)) > face-from')
     else root.tell("rm -f face-from face-strangers face-state")
@@ -33,9 +33,9 @@ Item {
   }
   IdleMonitor {
     enabled: root.watching
-    timeout: 8  // Well after it.
+    timeout: 2
     respectInhibitors: false
-    onIsIdleChanged: if (isIdle && root.watching) root.tell("echo 0 > face-from")
+    onIsIdleChanged: if (!isIdle && root.watching) root.tell("echo 0 > face-from")
   }
 
   PanelWindow {

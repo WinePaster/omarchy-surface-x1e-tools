@@ -416,12 +416,16 @@ int ask() {
     std::string folder = "/run/user/" + std::to_string(getuid()) + "/surface-tools";
 #endif
     // Whoever locks the screen still sits before it. The plugin writes from when on a face may open it again.
-    std::string from = line_of(folder + "/face-from");
     int strangers = atoi(line_of(folder + "/face-strangers").c_str());
-    if (from.empty() || time(nullptr) < atoll(from.c_str()) || strangers >= STRANGERS) {
+    auto counts = [&] {
+        std::string from = line_of(folder + "/face-from");
+        return !from.empty() && time(nullptr) >= atoll(from.c_str()) && strangers < STRANGERS;
+    };
+    if (!counts()) {
         put(folder + "/face-state", strangers >= STRANGERS ? "limit" : "wait");
-        usleep(1500000);
-        return 1;
+        // Look at once when the touch comes.
+        for (int i = 0; i < 30 && !counts(); i++) usleep(50000);
+        if (!counts()) return 1;
     }
     put(folder + "/face-state", "looking");
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);

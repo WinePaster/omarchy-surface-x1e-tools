@@ -152,8 +152,8 @@ used when `fprintd-list` names a finger. `face lock on` writes that file and an 
 so the lock screen shows a fingerprint where it means a face. It refuses where a real reader is set up. PAM asks
 `surface-tools-face@.service`, which starts for each question, looks for up to 5 seconds, and says yes or no.
 
-The camera is on only while the lock screen is lit. A face counts from 10 seconds after locking, or once the screen has
-gone dark, since whoever locks it still sits before it; the plugin (`FaceLock.qml`) keeps that time, so without the icon in
+The camera is on only while the lock screen is lit. A face counts from the first touch after 2 quiet seconds, or from 10
+seconds after locking, since whoever locks it still sits before it; the plugin (`FaceLock.qml`) keeps that time, so without the icon in
 the bar only the password works. After five strangers it takes the password too. Faces are found whichever way up the
 machine is held.
 
