@@ -16,11 +16,9 @@ CURVE = [(0, 0.10), (1, 0.22), (2, 0.45), (3, 0.75), (4, 1.0)]
 FOLDER, DPMS = "/sys/class/backlight", "/sys/class/drm/card*-eDP-1/dpms"
 NEAR = 0.4         # A point this close to a new one was about the same light.
 LEAST = 0.01
-BRIGHTER_S = 2     # A lamp goes on at once,
-DARKER_S = 5       # but a hand over the sensor is not the night.
+PATIENCE_S = 2     # A lamp is followed at once, but a hand over the sensor is not the night.
 LEARN_S = 3        # A change by hand counts once it is left alone.
-UNSTEADY_S = 8     # Light that never settles is followed all the same.
-RAMP_MS, STEP_MS = 1200, 30
+STEP_MS, GLIDE = 30, 0.09  # Each step goes this part of the way that is left: most of it in a second.
 
 
 def scale(lux):
@@ -83,7 +81,8 @@ class Follower:
     def tick(self, lux, now_at, clock):
         """Where to take the brightness, or None to leave it."""
         x = scale(lux)
-        self.x = x if self.x is None else self.x + (x - self.x) * 0.5
+        # Evens out the sensor's noise, but not a change of light.
+        self.x = x if self.x is None or abs(x - self.x) > 0.1 else self.x + (x - self.x) * 0.5
         if self.points is None:  # Starts from what the user has, so that turning it on changes nothing.
             self.points = learn(CURVE, self.x, now_at)
             self.memory.save(self.points)
@@ -106,10 +105,7 @@ class Follower:
             return None
         if self.away is None:
             self.away = clock
-        waited = clock - self.away
-        if not fresh and waited < (BRIGHTER_S if want > now_at else DARKER_S):
-            return None
-        if abs(x - self.x) > 0.05 and waited < UNSTEADY_S:  # Still on its way: one change, not two.
+        if not fresh and want < now_at * 1.25 and clock - self.away < PATIENCE_S:
             return None
         self.away = None
         self.log(f"{10 ** self.x - 1:.0f} lux: {now_at:.0%} to {want:.0%}")
@@ -168,6 +164,7 @@ class Brightness:
     def saw(self, lux):
         # What the sensor's service says before its first word is an old or empty reading.
         self.lux = lux
+        self.look()
 
     def read(self):
         return system.read_int(f"{self.path}/brightness")
@@ -179,30 +176,39 @@ class Brightness:
                       self.Gio.DBusCallFlags.NONE, 2000, None, None)
 
     def tick(self):
-        raw = self.read()
-        if self.lux is None or raw is None or self.ramp or not self.lit():
-            return True
-        want = self.follower.tick(self.lux, raw / self.most, self.GLib.get_monotonic_time() / 1e6)
-        if want is not None:
-            self.start_raw, self.end_raw = raw, max(1, round(want * self.most))
-            self.wrote, self.count = raw, 0
-            self.ramp = self.GLib.timeout_add(STEP_MS, self.step)
+        self.look()
         return True
+
+    def look(self):
+        raw = self.read()
+        if self.lux is None or raw is None or not self.lit():
+            return
+        now = self.goal if self.ramp else raw
+        want = self.follower.tick(self.lux, now / self.most, self.GLib.get_monotonic_time() / 1e6)
+        if want is None:
+            return
+        self.goal = max(1, round(want * self.most))
+        self.follower.known = self.goal / self.most
+        if self.ramp:  # Already on its way: only the end moves.
+            self.low, self.high = min(self.low, self.goal), max(self.high, self.goal)
+        else:
+            self.at = float(raw)
+            self.low, self.high = sorted((raw, self.goal))
+            self.ramp = self.GLib.timeout_add(STEP_MS, self.step)
 
     def step(self):
         raw = self.read()
         # A write shows a moment later, so only a value from outside the way is somebody's own.
-        low, high = sorted((self.start_raw, self.end_raw))
-        if raw is None or not low <= raw <= high:
-            self.ramp = 0  # The next tick sees the change by hand.
+        if raw is None or not self.low <= raw <= self.high:
+            self.ramp = 0
+            self.follower.known = self.at / self.most  # The next look sees the change by hand.
             return False
-        self.count += 1
-        done = min(1, self.count * STEP_MS / RAMP_MS)
-        eased = done * done * (3 - 2 * done)
-        self.wrote = round(self.start_raw + (self.end_raw - self.start_raw) * eased)
-        self.follower.known = self.wrote / self.most
-        self.write(self.wrote)
-        if done == 1:
+        # Even steps to the eye are even parts, not even amounts.
+        self.at *= (self.goal / self.at) ** GLIDE
+        if abs(self.at - self.goal) <= max(1, 0.005 * self.goal):
+            self.at = float(self.goal)
+        self.write(round(self.at))
+        if self.at == self.goal:
             self.ramp = 0
             return False
         return True

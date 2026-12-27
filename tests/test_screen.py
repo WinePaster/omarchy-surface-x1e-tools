@@ -49,16 +49,16 @@ class Follower(unittest.TestCase):
     def test_follows_the_light_but_not_a_hand(self):
         follower = brightness.Follower(self.memory)
         now_at, _ = self.run_for(follower, 5, 193, 0.63)
-        self.assertEqual((now_at, []), self.run_for(follower, 3, 4, now_at))  # A hand over the sensor.
+        self.assertEqual((now_at, []), self.run_for(follower, 2, 4, now_at))  # A hand over the sensor.
         self.assertEqual((now_at, []), self.run_for(follower, 8, 193, now_at))
         dark, changed = self.run_for(follower, 20, 4, now_at)
         self.assertLess(dark, 0.35)
-        self.assertGreaterEqual(changed[0] - self.clock + 20, brightness.DARKER_S)
+        self.assertEqual(brightness.PATIENCE_S + 1, changed[0] - self.clock + 20)
         start = self.clock
         bright, changed = self.run_for(follower, 20, 8000, dark)
         self.assertGreater(bright, 0.85)
         self.assertEqual(1, len(changed))
-        self.assertLessEqual(changed[0] - start, 7)
+        self.assertEqual(1, changed[0] - start, "a lamp is followed at once")
 
     def test_follows_light_that_never_settles(self):
         follower = brightness.Follower(self.memory)
