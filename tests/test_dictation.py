@@ -3,6 +3,7 @@ import array
 import json
 import os
 import pathlib
+import socket
 import subprocess
 import sys
 import tempfile
@@ -186,6 +187,48 @@ class Dictating(unittest.TestCase):
         self.service.answer("stop")
         self.until(lambda: self.service.status() == "idle")
         self.assertEqual(self.pasted, ["聽40", "聽70"])
+
+    def test_a_watcher_sees_it_and_may_leave(self):
+        here, there = socket.socketpair()
+        self.addCleanup(here.close)
+        watching = threading.Thread(target=listen.serve_one, args=(self.service, there))
+        watching.start()
+        here.sendall(b"watch\n")
+        lines = here.makefile()
+        self.addCleanup(lines.close)
+        self.assertEqual(json.loads(lines.readline()), {"state": "closed"})
+        self.service.display = listen.Screen({}, run=mock.Mock())
+        self.service.display.service = self.service
+        self.service.answer("start")
+        self.assertEqual(json.loads(lines.readline()), {"state": "listening"})
+        self.assertEqual(json.loads(lines.readline()), {"level": 1})
+        time.sleep(0.1)
+        self.service.answer("stop")
+        self.until(lambda: self.service.status() == "idle")
+        states = []
+        while states[-1:] != ["closed"]:
+            states += [event["state"] for event in [json.loads(lines.readline())] if "state" in event]
+        self.assertEqual(states, ["writing", "closed"])
+        self.service.display.run.assert_not_called()  # Nothing on the on-screen display.
+        lines.close()
+        here.close()
+        watching.join(5)
+        self.assertEqual((watching.is_alive(), self.service.watchers), (False, []))
+
+    def test_words_without_a_watcher(self):
+        run = mock.Mock()
+        show = listen.Screen({"dictation.listening": "Listening…"}, run=run)
+        show.service = self.service
+        for what in ("listening", "writing", "closed", "nothing", "closed"):
+            show(what)
+        self.until(lambda: run.call_count == 4)
+        self.assertEqual([call.args[1:4] for call in run.call_args_list],
+                         [("-i", "microphone", "-m"), ("-i", "microphone", "-m"), ("-q", "osd", "close"), ("-i", "microphone", "-m")])
+
+    def test_loudness(self):
+        for value, want in ((0, 0), (0.0005, 0), (0.0025, 0.5), (0.02, 1)):
+            self.assertAlmostEqual(listen.loudness([value, -value]), want, delta=0.05)
+        self.assertEqual(listen.loudness([]), 0)
 
     def test_a_microphone_that_goes_away(self):
         self.microphone.kill()

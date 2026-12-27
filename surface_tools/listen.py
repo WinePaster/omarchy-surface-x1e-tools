@@ -8,9 +8,11 @@ the last part is left to wait for. Nothing leaves the machine.
 
 Commands on the socket, one a connection, answered with one line of JSON:
   start | stop | toggle | cancel | finish | again | status | transcribe PATH
+"watch" instead keeps its connection, and is sent {"state": ...} and, while recording, {"level": 0..1}.
 """
 import array
 import json
+import math
 import os
 import queue
 import re
@@ -32,6 +34,8 @@ PART = 250                  # frames a part has at least, before a pause ends it
 PADDING = 8                 # frames kept on both sides of the speech
 TAIL_S = 0.15               # still on its way from the microphone when the key is let go
 LONGEST_S = 600
+QUIET_DB, LOUD_DB = -62, -42  # Between pauses and speech, at the volume this microphone is used at.
+LEVEL_S = 0.05
 HISTORY = 500
 
 SHARE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "surface-tools")
@@ -164,6 +168,12 @@ def microphone():
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
 
+def loudness(samples):
+    power = sum(value * value for value in samples) / len(samples) if samples else 0
+    decibels = 10 * math.log10(max(power, 1e-12))
+    return round(min(1, max(0, (decibels - QUIET_DB) / (LOUD_DB - QUIET_DB))), 2)
+
+
 def samples_from(data):
     samples = array.array("f")
     samples.frombytes(data)
@@ -198,7 +208,7 @@ class Recording(threading.Thread):
 
     def listen(self, source):
         parts = Parts(self.service.engine.listener())
-        rest, heard, deadline = b"", False, None
+        rest, heard, deadline, told = b"", False, None, 0
         while not self.cancelled:
             if self.ending.is_set() and deadline is None:
                 self.ended_at = time.monotonic()
@@ -218,6 +228,9 @@ class Recording(threading.Thread):
             whole = len(rest) - len(rest) % 4
             samples, rest = samples_from(rest[:whole]), rest[whole:]
             self.seconds += len(samples) / RATE
+            if time.monotonic() - told >= LEVEL_S:
+                told = time.monotonic()
+                self.service.tell(level=loudness(samples))
             part = parts.feed(samples)
             if part:
                 self.service.parts.put((self, part))
@@ -260,12 +273,36 @@ class Service:
         self.lock = threading.Lock()
         self.recording = None
         self.writing = 0
+        self.watchers = []
         self.parts = queue.Queue()
         threading.Thread(target=self.write, daemon=True).start()
 
     def show(self, what):
         # The end of one dictation must not hide that the next is being recorded.
         self.display("listening" if self.recording and what != "failed" else what)
+
+    def tell(self, **event):
+        line = json.dumps(event).encode() + b"\n"
+        for watcher in list(self.watchers):
+            try:
+                watcher.sendall(line)
+            except OSError:  # Gone, or too slow for something that only shows.
+                self.watchers = [other for other in self.watchers if other is not watcher]
+
+    def watch(self, client):
+        """Until the other side hangs up."""
+        client.settimeout(0.2)
+        self.watchers = [*self.watchers, client]
+        self.tell(state="listening" if self.recording else "writing" if self.writing else "closed")
+        while client in self.watchers:
+            try:
+                if not client.recv(64):
+                    break
+            except TimeoutError:
+                time.sleep(1)
+            except OSError:
+                break
+        self.watchers = [other for other in self.watchers if other is not client]
 
     # Commands
 
@@ -430,6 +467,9 @@ def ask(command, timeout=5):
 def serve_one(service, client):
     with client, client.makefile() as lines:
         line = lines.readline().rstrip("\n")
+        if line == "watch":
+            service.watch(client)
+            return
         try:
             answer = service.answer(line)
         except Exception as error:
@@ -440,23 +480,33 @@ def serve_one(service, client):
             pass  # It did not wait.
 
 
-def screen(strings):
-    """Says what is going on, on Omarchy's on-screen display."""
-    def show(what):
-        if what == "closed":
-            command = ["omarchy-shell", "-q", "osd", "close"]
-        else:
-            lasting = {"listening": "0", "writing": "0"}.get(what, "1500")
-            command = ["omarchy-osd", "-i", "microphone", "-m", strings.get(f"dictation.{what}", what), "-d", lasting]
-        # In order, but nobody waits for it.
-        shown.put(command)
+class Screen:
+    """Says what is going on: with the plugin's glow around the window, or where that is not
+    running, and for what needs words, on Omarchy's on-screen display."""
 
-    def work():
-        while True:
-            system.run(*shown.get(), timeout=3)
-    shown = queue.Queue()
-    threading.Thread(target=work, daemon=True).start()
-    return show
+    def __init__(self, strings, run=system.run):
+        self.strings, self.run = strings, run
+        self.service = None
+        self.open = False  # A display that waits to be closed.
+        self.commands = queue.Queue()
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def work(self):
+        while True:  # In order, and with nobody waiting for it.
+            self.run(*self.commands.get(), timeout=3)
+
+    def __call__(self, what):
+        self.service.tell(state=what)
+        lasting = what in ("listening", "writing")
+        if what == "closed":
+            if self.open:
+                self.commands.put(["omarchy-shell", "-q", "osd", "close"])
+        elif self.open or not lasting or not self.service.watchers:
+            self.commands.put(["omarchy-osd", "-i", "microphone", "-m", self.strings.get(f"dictation.{what}", what),
+                               "-d", "0" if lasting else "1500"])
+        else:
+            return
+        self.open = lasting
 
 
 def main(strings):
@@ -466,12 +516,14 @@ def main(strings):
             os.unlink(stale)
     if not os.path.exists(WORDS):
         first_words()
-    service = Service(Engine(), show=screen(strings))
+    show = Screen(strings)
+    service = show.service = Service(Engine(), show=show)
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(SOCKET)
         os.chmod(SOCKET, 0o600)
         server.listen()
         print("ready", flush=True)
+        show.commands.put(["omarchy-shell", "-q", "surface-tools-dictation", "connect"])
         while True:
             client, _ = server.accept()
             threading.Thread(target=serve_one, args=(service, client), daemon=True).start()

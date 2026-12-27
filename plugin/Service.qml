@@ -83,6 +83,8 @@ Item {
 
   Timer { id: leaving; interval: 400; onTriggered: root.shown = false }
 
+  Dictation {}
+
   ShellIpc {
     target: "surface-tools"
     function show(): void { root.open(false) }

@@ -77,6 +77,10 @@ Hold Right Alt and talk, or press Alt+Space to start and again to stop; Escape d
 The text is pasted where the cursor is, in Taiwan's characters, words and punctuation. Everything
 happens on this machine, and the microphone is open only while recording.
 
+While it records, light around the window that will get the text swells with your voice, and runs round
+faster while the words are written. It is part of the plugin (`Dictation.qml`, `Glow.qml`); without the
+plugin, Omarchy's on-screen display says the same in words.
+
 `surface-tools-dictation.service` keeps Qwen3-ASR 1.7B loaded in transcribe.cpp, on the CPU. Silero VAD
 listens along: silence never reaches the model, which would make words up, and a long dictation is
 written down part by part at its pauses, so only the last part is left to wait for.
