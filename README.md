@@ -180,6 +180,7 @@ tests/console DIR  # window sizes beside the keyboard, in the same way
 tests/window DIR # uses the history window in a Chrome that shows nothing
 tests/face_lock DIR    # Omarchy's lock screen with a face as its second way in, as tests/lock does it
 tests/face_window DIR  # pictures of the face window, with an engine that pretends
+tests/card       # taps on the card, with a slow pretended machine
 tests/look DIR   # pictures of each tab and of the keyboard
 ```
 

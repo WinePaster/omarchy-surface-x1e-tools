@@ -1,0 +1,65 @@
+#!/bin/bash
+# The card answers a tap at once, whatever the machine takes to do it. Offscreen, with a slow pretended CLI.
+set -euo pipefail
+here=$(realpath "$(dirname "$0")/.."); export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+mkdir "$work/bin" "$work/shell"
+for item in "$OMARCHY_PATH"/shell/*; do [[ ${item##*/} == shell.qml ]] || ln -s "$item" "$work/shell/${item##*/}"; done
+ln -s "$here/plugin" "$work/shell/surfacetools"
+echo null > "$work/locked"
+cat > "$work/bin/surface-tools" <<SH
+#!/bin/bash
+if [[ \$1 == status ]]; then
+  locked=\$(<"$work/locked"); sleep 0.5
+  echo "{\"tablet\": {\"locked\": \$locked, \"mode\": \"auto\", \"active\": true, \"accelerometer\": true}}"
+else
+  echo "\$*" >> "$work/calls"; sleep 0.3
+  [[ ! -e "$work/broken" ]] || { echo "no panel" >&2; exit 1; }
+  [[ \$2 == auto ]] && echo false > "$work/locked" || echo true > "$work/locked"
+fi
+SH
+chmod +x "$work/bin/surface-tools"
+cat > "$work/shell/shell.qml" <<QML
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "surfacetools"
+ShellRoot {
+  FloatingWindow {
+    implicitWidth: 400; implicitHeight: 700
+    Content { id: card; width: 400; active: true }
+  }
+  Process { id: breaker; command: ["touch", "$work/broken"] }
+  property int bad: 0
+  property int step: 0
+  function expect(what, locked) {
+    const ok = card.tablet.locked === locked
+    if (!ok) bad++
+    console.log((ok ? "ok   " : "FAIL ") + what)
+  }
+  function tap(word, locked) { card.act(["rotate", word], { tablet: { locked: locked } }) }
+  property bool flickered: false
+  property bool steady: false
+  Connections { target: card; function onInfoChanged() { if (steady && card.tablet.locked !== true) flickered = true } }
+  readonly property var steps: [
+    [1500, function() { tap("lock", true); expect("a tap shows at once", true); steady = true }],
+    [2600, function() { steady = false; expect("and stays", true)
+      if (flickered) { bad++; console.log("FAIL an old reading undid it for a moment") } else console.log("ok   without an old reading undoing it") }],
+    [10, function() { tap("auto", false); tap("lock", true); tap("auto", false); expect("the last of quick taps shows", false) }],
+    [3200, function() { expect("and is what was done", false); breaker.running = true }],
+    [300, function() { tap("lock", true); expect("a tap that will fail shows, too", true) }],
+    [900, function() { expect("and is taken back", false)
+      if (card.problem !== "no panel") { bad++; console.log("FAIL says why: " + card.problem) } else console.log("ok   says why") }],
+    [10, function() { console.log(bad ? "BAD" : "DONE"); Qt.quit() }]
+  ]
+  Timer {
+    interval: steps[step][0]; running: true; repeat: true
+    onTriggered: { const now = step; if (now + 1 < steps.length) step++; steps[now][1]() }
+  }
+}
+QML
+PATH="$work/bin:$PATH" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
+  timeout 30 quickshell -p "$work/shell" --no-color > "$work/log" 2>&1 < /dev/null || true
+grep -oE '(ok  |FAIL) .*|BAD$' "$work/log" | grep -v BAD || true
+grep -E 'surfacetools.*(Error|Warning|rror:)' "$work/log" | head -5 || true
+grep -q 'DONE$' "$work/log" || { tail -15 "$work/log"; exit 1; }

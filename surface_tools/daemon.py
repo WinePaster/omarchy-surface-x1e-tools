@@ -155,7 +155,8 @@ class Daemon:
             system.run("omarchy-shell", "-q", "surface-tools", "tablet", "on" if self.tablet else "off")
         self.claim()
         self.claim_light()
-        self.schedule()
+        # A side that was picked has nothing to settle, unless the posture is changing as well.
+        self.schedule(wait=saved["locked"] is None or was_tablet != self.tablet)
 
     def claim(self):
         wanted = self.wants_sensor()
@@ -197,11 +198,11 @@ class Daemon:
             print(f"{method}: {error.message}", file=sys.stderr)
             return False
 
-    def schedule(self, force=False):
+    def schedule(self, force=False, wait=True):
         self.force = force or (self.pending != 0 and self.force)
         if self.pending:
             self.GLib.source_remove(self.pending)
-        self.pending = self.GLib.timeout_add(SETTLE_MS, self.settle)
+        self.pending = self.GLib.timeout_add(SETTLE_MS if wait else 0, self.settle)
 
     def settle(self):
         self.pending = 0

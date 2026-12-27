@@ -11,7 +11,14 @@ Item {
 
   property bool active: false
   property string tab: "tablet"
-  property var info: null
+  property var told: null  // What the machine said last,
+  property var hopes: ({})  // and what was asked of it since, by section: a button must not wait to answer.
+  readonly property var info: {
+    if (!told) return null
+    const shown = Object.assign({}, told)
+    for (const section in hopes) shown[section] = Object.assign({}, told[section], hopes[section])
+    return shown
+  }
   property string problem: ""
   property int unread: 0  // Readings that failed since the last good one.
   readonly property var tablet: info && info.tablet ? info.tablet : ({})
@@ -30,12 +37,23 @@ Item {
 
   function refresh() { if (!reader.running) reader.running = true }
 
-  // Every argument is a word from this file or from the CLI's own fixed lists.
-  function act(args) {
-    if (actor.running) return
+  // Every argument is a word from this file or from the CLI's own fixed lists. HOPE is what the
+  // status will say if it works: { section: { field: value } }.
+  function act(args, hope) {
     root.problem = ""
+    const hoped = Object.assign({}, root.hopes)
+    for (const section in hope || {}) hoped[section] = Object.assign({}, hoped[section], hope[section])
+    root.hopes = hoped
+    settle.stop()
+    reader.late = false
+    if (actor.running) { actor.next = args; return }
     actor.command = ["surface-tools"].concat(args)
     actor.running = true
+  }
+  // A reading that is under way may have begun too early to know.
+  function confirm() {
+    if (reader.running) reader.again = true
+    else { reader.late = true; reader.running = true }
   }
   function reading(value, unit, decimals) {
     return value === null || value === undefined ? "–" : Commons.I18n.formatNumber(value, decimals || 0) + unit
@@ -50,30 +68,46 @@ Item {
 
   Process {
     id: reader
+    property bool late: false  // Whether this reading began after the last action had settled.
+    property bool again: false
     command: ["surface-tools", "status", "--json"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        try { root.info = JSON.parse(text); root.unread = 0 } catch (error) { root.unread++ }
+        try {
+          root.told = JSON.parse(text)
+          root.unread = 0
+          if (reader.late) root.hopes = ({})
+        } catch (error) { root.unread++ }
       }
     }
     stderr: StdioCollector { id: readerErrors; waitForEnd: true }
     onExited: function(exitCode) {
       if (exitCode !== 0) console.warn("surface-tools status:", exitCode, readerErrors.text.trim().slice(-600))
+      reader.late = false
+      if (reader.again) { reader.again = false; root.confirm() }
     }
   }
 
   Process {
     id: actor
+    property var next: null  // The last thing asked for while busy.
     stderr: StdioCollector { id: actorErrors; waitForEnd: true }
     onExited: function(exitCode) {
-      if (exitCode !== 0) root.problem = actorErrors.text.trim().slice(0, 300) || strings.t("error.action")
-      settle.restart()
+      if (exitCode !== 0) {
+        root.problem = actorErrors.text.trim().slice(0, 300) || strings.t("error.action")
+        if (!actor.next) root.hopes = ({})
+      }
+      if (actor.next) {
+        actor.command = ["surface-tools"].concat(actor.next)
+        actor.next = null
+        actor.running = true
+      } else settle.restart()
     }
   }
 
   // The daemon turns the screen a moment after it is told to.
-  Timer { id: settle; interval: 700; onTriggered: root.refresh() }
+  Timer { id: settle; interval: 700; onTriggered: root.confirm() }
   Timer { interval: 3000; repeat: true; running: root.active; onTriggered: root.refresh() }
 
   Column {
@@ -125,7 +159,7 @@ Item {
             width: (modes.width - modes.spacing * 2) / 3
             text: strings.t("tablet.mode." + modelData)
             selected: root.tablet.mode === modelData
-            onClicked: root.act(["tablet", modelData])
+            onClicked: root.act(["tablet", modelData], { tablet: { mode: modelData } })
           }
         }
       }
@@ -145,20 +179,20 @@ Item {
           width: (turns.width - turns.spacing * 2) / 3
           iconText: "󰑥"
           text: strings.t("tablet.left")
-          onClicked: root.act(["rotate", "ccw"])
+          onClicked: root.act(["rotate", "ccw"], { tablet: { locked: true } })
         }
         TouchButton {
           width: (turns.width - turns.spacing * 2) / 3
           iconText: root.tablet.locked ? "󰑸" : "󰑵"
           text: strings.t(root.tablet.locked ? "tablet.locked" : "tablet.lock")
           selected: root.tablet.locked === true
-          onClicked: root.act(["rotate", root.tablet.locked ? "auto" : "lock"])
+          onClicked: root.act(["rotate", root.tablet.locked ? "auto" : "lock"], { tablet: { locked: !root.tablet.locked } })
         }
         TouchButton {
           width: (turns.width - turns.spacing * 2) / 3
           iconText: "󰑧"
           text: strings.t("tablet.right")
-          onClicked: root.act(["rotate", "cw"])
+          onClicked: root.act(["rotate", "cw"], { tablet: { locked: true } })
         }
       }
       PlainText {
@@ -193,7 +227,7 @@ Item {
             width: (profiles.width - profiles.spacing * (root.power.profiles.length - 1)) / root.power.profiles.length
             text: strings.t("power.profile." + modelData)
             selected: root.power.profile === modelData
-            onClicked: root.act(["power", "profile", modelData])
+            onClicked: root.act(["power", "profile", modelData], { power: { profile: modelData } })
           }
         }
       }
@@ -214,7 +248,7 @@ Item {
             width: (limits.width - limits.spacing * 2) / 3
             text: modelData === "on" ? root.reading(root.power.limit_end, "%") : strings.t("power.limit." + modelData)
             selected: root.power.limit === modelData
-            onClicked: root.act(["power", "limit", modelData])
+            onClicked: root.act(["power", "limit", modelData], { power: { limit: modelData } })
           }
         }
       }
@@ -238,7 +272,7 @@ Item {
             width: (brightnesses.width - brightnesses.spacing) / 2
             text: strings.t("screen.brightness." + modelData)
             selected: root.display.auto_brightness === (modelData === "auto")
-            onClicked: if (!selected) root.act(["brightness", modelData])
+            onClicked: if (!selected) root.act(["brightness", modelData], { screen: { auto_brightness: modelData === "auto" } })
           }
         }
       }
@@ -254,7 +288,7 @@ Item {
             width: (rates.width - rates.spacing) / 2
             text: modelData === "on" ? root.reading(root.display.slow_rate, " Hz") : strings.t("screen.battery.off")
             selected: root.display.battery_refresh === (modelData === "on")
-            onClicked: if (!selected) root.act(["power", "refresh", modelData])
+            onClicked: if (!selected) root.act(["power", "refresh", modelData], { screen: { battery_refresh: modelData === "on" } })
           }
         }
       }
@@ -409,13 +443,13 @@ Item {
           width: (locks.width - locks.spacing) / 2
           text: strings.t("face.card.on")
           selected: root.face.unlocks === true
-          onClicked: if (!selected) root.act(["face", "lock", "on"])
+          onClicked: if (!selected) root.act(["face", "lock", "on"], { face: { unlocks: true } })
         }
         TouchButton {
           width: (locks.width - locks.spacing) / 2
           text: strings.t("face.card.off")
           selected: root.face.unlocks === false
-          onClicked: if (!selected) root.act(["face", "lock", "off"])
+          onClicked: if (!selected) root.act(["face", "lock", "off"], { face: { unlocks: false } })
         }
       }
       PlainText {
