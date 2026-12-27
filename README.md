@@ -142,7 +142,8 @@ use 0.363). `--numbers` prints what is measured.
 
 ### The lock screen
 
-`surface-tools face lock on` lets the face open Omarchy's lock screen, `off` stops that; it is off at first. **Nobody
+`surface-tools face lock on` lets the face open Omarchy's lock screen, `off` stops that, as does the Face tab of the card; it is
+off at first. **Nobody
 has tried yet whether a photograph on paper or another person opens it.** The password always works, and is the only
 way for `sudo` and the disk.
 

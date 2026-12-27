@@ -276,5 +276,18 @@
   "help.face.uninstall": "移除辨識核心和所有登記的臉",
   "help.face.value": "用於 lock",
   "help.face.numbers": "用於 enroll 和 test：印出每張畫面的數據",
-  "face.lock.untried": "還沒測過：紙本照片或別人的臉能不能開啟。密碼隨時都能用。"
+  "face.lock.untried": "還沒測過：紙本照片或別人的臉能不能開啟。密碼隨時都能用。",
+  "tab.face": "臉部",
+  "face.card.missing": "紅外線鏡頭可以認得你的臉。需要先取得程式和模型（64 MB）。",
+  "face.card.install": "安裝臉部辨識",
+  "face.card.enrolled": "你的臉",
+  "face.card.yes": "已登記",
+  "face.card.no": "尚未登記",
+  "face.card.enroll": "登記",
+  "face.card.again": "重新登記",
+  "face.card.test": "測試",
+  "face.card.lock": "解鎖螢幕的方式",
+  "face.card.on": "臉部或密碼",
+  "face.card.off": "只用密碼",
+  "face.card.how": "螢幕暗掉後，碰一下電腦並看著鏡頭就會解鎖。剛鎖定時還不會看臉。"
 }

@@ -3,7 +3,7 @@ import glob
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import device, dictation, fixes, listen, rotation, store, system
+from . import device, dictation, face, fixes, listen, rotation, store, system
 
 BATTERY = "/sys/class/power_supply/qcom-battmgr-bat"
 SENSOR_PROXY = ("net.hadess.SensorProxy", "/net/hadess/SensorProxy", "net.hadess.SensorProxy")
@@ -128,7 +128,7 @@ def doctor(profile):
             for name, good, bad in checks]
 
 
-SECTIONS = ("tablet", "pairing", "power", "doctor", "fixes", "dictation")
+SECTIONS = ("tablet", "pairing", "power", "doctor", "fixes", "dictation", "face")
 
 
 def collect(profile, settings, sections=SECTIONS):
@@ -138,6 +138,7 @@ def collect(profile, settings, sections=SECTIONS):
         "power": lambda: power(profile),
         "doctor": lambda: doctor(profile),
         "dictation": dictated,
+        "face": lambda: {"installed": face.installed(), "enrolled": face.enrolled(), "unlocks": face.unlocks()},
         "fixes": lambda: {fix["id"]: fixes.state(fix) for fix in profile["fixes"]},
     }
     with ThreadPoolExecutor() as pool:

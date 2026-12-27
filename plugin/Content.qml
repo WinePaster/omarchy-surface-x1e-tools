@@ -18,6 +18,7 @@ Item {
   readonly property var pairing: info && info.pairing ? info.pairing : ({ pens: [], keyboards: [] })
   readonly property var power: info && info.power ? info.power : ({ profiles: [] })
   readonly property var dictation: info && info.dictation ? info.dictation : ({ recent: [] })
+  readonly property var face: info && info.face ? info.face : ({})
   readonly property var checks: info && info.doctor ? info.doctor : []
 
 
@@ -85,11 +86,12 @@ Item {
           { id: "pairing", icon: "󰏫" },
           { id: "power", icon: "󰁹" },
           { id: "dictation", icon: "󰍬" },
+          { id: "face", icon: "󰱻" },
           { id: "doctor", icon: "󰓙" }
         ]
         delegate: TouchButton {
           required property var modelData
-          width: (tabs.width - tabs.spacing * 4) / 5
+          width: (tabs.width - tabs.spacing * 5) / 6
           iconText: modelData.icon
           text: strings.t("tab." + modelData.id)
           selected: root.tab === modelData.id
@@ -378,6 +380,82 @@ Item {
             onClicked: if (!selected) root.act(["dictation", modelData.action])
           }
         }
+      }
+    }
+
+    // Face
+    Column {
+      visible: root.tab === "face"
+      width: parent.width
+      spacing: Style.space(10)
+
+      PlainText {
+        visible: root.face.installed === false
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: strings.t("face.card.missing")
+        opacity: 0.7
+      }
+      TouchButton {
+        visible: root.face.installed === false
+        width: parent.width
+        iconText: "󰇚"
+        text: strings.t("face.card.install")
+        onClicked: root.terminal("face install")
+      }
+      InfoRow {
+        visible: root.face.installed === true
+        label: strings.t("face.card.enrolled")
+        value: strings.t(root.face.enrolled ? "face.card.yes" : "face.card.no")
+      }
+      Row {
+        id: faces
+        visible: root.face.installed === true
+        width: parent.width
+        spacing: Style.space(6)
+        TouchButton {
+          width: root.face.enrolled ? (faces.width - faces.spacing) / 2 : faces.width
+          text: strings.t(root.face.enrolled ? "face.card.again" : "face.card.enroll")
+          onClicked: root.dismissed("surface-tools face enroll")
+        }
+        TouchButton {
+          visible: root.face.enrolled === true
+          width: (faces.width - faces.spacing) / 2
+          text: strings.t("face.card.test")
+          onClicked: root.dismissed("surface-tools face test")
+        }
+      }
+      PanelSectionHeader {
+        visible: locks.visible
+        text: strings.t("face.card.lock")
+        foreground: Commons.Color.popups.text
+      }
+      Row {
+        id: locks
+        // A face that is forgotten must not take the way to turn this off along.
+        visible: root.face.installed === true && (root.face.enrolled === true || root.face.unlocks === true)
+        width: parent.width
+        spacing: Style.space(6)
+        TouchButton {
+          width: (locks.width - locks.spacing) / 2
+          text: strings.t("face.card.on")
+          selected: root.face.unlocks === true
+          onClicked: if (!selected) root.act(["face", "lock", "on"])
+        }
+        TouchButton {
+          width: (locks.width - locks.spacing) / 2
+          text: strings.t("face.card.off")
+          selected: root.face.unlocks === false
+          onClicked: if (!selected) root.act(["face", "lock", "off"])
+        }
+      }
+      PlainText {
+        visible: locks.visible
+        width: parent.width
+        wrapMode: Text.WordWrap
+        font.pixelSize: Style.font.caption
+        opacity: 0.7
+        text: strings.t(root.face.unlocks ? "face.card.how" : "face.lock.untried")
       }
     }
 
