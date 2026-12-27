@@ -58,6 +58,24 @@ It can't type at the disk password or into Omarchy's menu.
 
 After an update that adds files to `plugin/`, run `omarchy restart shell`.
 
+## The pen's button
+
+The button of a paired Slim Pen sends Super with F20 (once), F19 (twice) and F18 (held), as `code:198`, `197` and
+`196`. What they do is up to your `~/.config/hypr/bindings.lua`. While the card is open, `surface_tools_card` is true
+in Hyprland's Lua, so one press can close it and start a dictation otherwise:
+
+```lua
+o.bind("SUPER + code:196", "Surface Tools", "omarchy-shell -q shell toggle omarchy-surface-x1e-tools")
+o.bind("SUPER + code:198", "Close Surface Tools, or dictate", function()
+  if surface_tools_card then
+    surface_tools_card = false
+    hl.exec_cmd("omarchy-shell -q shell hide omarchy-surface-x1e-tools")
+  else
+    hl.exec_cmd("omarchy-dictation toggle")
+  end
+end)
+```
+
 ## Brightness and refresh rate
 
 `surface-tools brightness auto` has the panel follow the light in the room. It starts from the brightness you have, and

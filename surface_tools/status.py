@@ -39,7 +39,8 @@ def tablet(profile, settings):
 def bluetooth(match):
     code, out, _ = system.run("bluetoothctl", "devices", "Paired", timeout=5)
     found = []
-    for line in out.splitlines() if code == 0 else []:
+    # Some lines come in colour, even into a pipe.
+    for line in re.sub(r"\x1b\[[0-9;]*m", "", out).splitlines() if code == 0 else []:
         parts = line.split(" ", 2)
         if len(parts) < 3 or parts[0] != "Device" or not re.search(match, parts[2]):
             continue

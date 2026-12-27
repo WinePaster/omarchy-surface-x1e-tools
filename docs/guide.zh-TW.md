@@ -54,6 +54,24 @@
 
 更新後如果 `plugin/` 多了檔案，請執行 `omarchy restart shell`。
 
+## 手寫筆的按鈕
+
+配對好的 Slim Pen，按鈕會送出 Super 加上 F20（短按）、F19（按兩下）或 F18（長按），在 Hyprland 裡是 `code:198`、
+`197` 和 `196`。要做什麼由你的 `~/.config/hypr/bindings.lua` 決定。面板開著時，Hyprland 的 Lua 裡
+`surface_tools_card` 會是 true，所以可以讓短按先關閉面板，沒開面板時才開始聽寫：
+
+```lua
+o.bind("SUPER + code:196", "Surface Tools", "omarchy-shell -q shell toggle omarchy-surface-x1e-tools")
+o.bind("SUPER + code:198", "關閉 Surface Tools，或開始聽寫", function()
+  if surface_tools_card then
+    surface_tools_card = false
+    hl.exec_cmd("omarchy-shell -q shell hide omarchy-surface-x1e-tools")
+  else
+    hl.exec_cmd("omarchy-dictation toggle")
+  end
+end)
+```
+
 ## 亮度和更新率
 
 `surface-tools brightness auto` 讓亮度跟著環境光。它從你目前的亮度開始學：手動調整後停 3 秒，

@@ -12,7 +12,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from surface_tools import cli, daemon, device, fixes, rotation, system  # noqa: E402
+from surface_tools import cli, daemon, device, fixes, rotation, status, system  # noqa: E402
 
 PROFILE = device.detect(["microsoft,denali-oled", "qcom,x1e80100"])
 MONITOR = {"name": "eDP-1", "width": 2880, "height": 1920, "refreshRate": 120.0, "scale": 2, "x": 0, "y": 0}
@@ -140,6 +140,16 @@ class Strings(unittest.TestCase):
         for path in (ROOT / "plugin").glob("*.qml"):
             if path.name != "PlainText.qml":
                 self.assertIsNone(re.search(r"^\s*Text \{", path.read_text(), re.M), path.name)
+
+
+class Bluetooth(unittest.TestCase):
+    def test_a_pen_listed_in_colour(self):
+        def run(*command, **_):
+            if command[1] == "info":
+                return 0, "\tConnected: yes\n\tBattery Percentage: 0x4a (74)\n", ""
+            return 0, "Device 00:00:00:00:00:01 Mouse\n\x1b[1;30mDevice 00:00:00:00:00:02 Surface Slim Pen 2\x1b[0m", ""
+        with mock.patch.object(status.system, "run", run):
+            self.assertEqual(status.bluetooth("Slim Pen"), [{"name": "Surface Slim Pen 2", "connected": True, "battery": 74}])
 
 
 class Parser(unittest.TestCase):

@@ -118,6 +118,8 @@ check() {
   [[ $asked == "$wanted" ]] && echo "ok    $name" || echo "FAIL  $name: wanted '$wanted', got '$asked'"
 }
 {
+  press() { : > "$HOME/asked"; hyprctl eval "hl.exec_cmd(surface_tools_card and 'echo open >> $HOME/asked' or 'echo closed >> $HOME/asked')" > /dev/null; sleep 0.4; [[ $(tail -1 "$HOME/asked") == "$1" ]] && echo "ok    Hyprland knows the card is $1" || echo "FAIL  Hyprland should know the card is $1"; }
+  press open
   call page home; sleep 0.5
   auto=$(jq -r 'if .screen.auto_brightness then "manual" else "auto" end' "$HOME/status.json")
   lock=$(jq -r 'if .tablet.locked then "auto" else "lock" end' "$HOME/status.json")
@@ -132,5 +134,6 @@ check() {
   check "the first page again" "surface-tools rotate $lock" 412 403
   # Last, since it closes the card.
   check "to the repository" "xdg-open $(jq -r .repository "$here/plugin/manifest.json")" 320 461
+  press closed
 } > "$HOME/checks"
 mv "$HOME/checks" "$HOME/result"

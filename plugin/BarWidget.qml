@@ -14,7 +14,7 @@ BarWidget {
   implicitHeight: button.implicitHeight
 
   property bool popupOpen: false
-  onPopupOpenChanged: if (popupOpen) content.page = "home"
+  onPopupOpenChanged: { if (popupOpen) content.page = "home"; tell() }
   property bool glassy: false
   readonly property bool sessionLocked: !!root.bar && root.bar.sessionLocked === true
   onSessionLockedChanged: Lock.set(sessionLocked)
@@ -57,6 +57,21 @@ BarWidget {
     target: Hyprland
     function onRawEvent(event) { if (event.name === "configreloaded") blur.running = true }
   }
+
+  // Hyprland is told whether the card is open, so that a key can close it and do something else otherwise,
+  // without first asking the shell. See "The pen's button" in docs/guide.md.
+  function tell() {
+    if (teller.running) return
+    teller.told = popupOpen
+    teller.command = ["hyprctl", "eval", "surface_tools_card = " + popupOpen]
+    teller.running = true
+  }
+  Process {
+    id: teller
+    property bool told: false
+    onExited: if (told !== root.popupOpen) root.tell()
+  }
+  Component.onCompleted: tell()
 
   // Omarchy's card takes its shade and corners from the theme alone, so they are set on its surface.
   readonly property Item surface: content.parent ? content.parent.parent : null
