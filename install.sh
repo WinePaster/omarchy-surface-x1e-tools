@@ -32,6 +32,8 @@ if [[ ${1:-} == "--remove" ]]; then
   omarchy plugin disable "$id" || true
   rm -f "${links[@]}"
   systemctl --user daemon-reload
+  # Omarchy lets go of the dictation keys when it reads its settings again.
+  hyprctl reload >/dev/null 2>&1 || true
   echo "Your words, history and the speech model stay in ~/.config, ~/.local/state and ~/.local/share/surface-tools."
   echo "Removed. Undo the fixes in /etc with: $here/bin/surface-tools fix revert"
   [[ -z $added ]] || echo "Last, the plugin itself: omarchy plugin remove $id"
@@ -51,6 +53,11 @@ systemctl --user enable --now surface-tools.service
 # After an update they would go on with the old program.
 systemctl --user try-restart surface-tools.service surface-tools-dictation.service
 omarchy-shell shell reloadPlugins >/dev/null 2>&1 || true
+# The shell looks for new plugins on its own time, and can't enable one that it hasn't found.
+for _ in {1..50}; do
+  omarchy plugin list 2>/dev/null | grep "^$id " >/dev/null && break
+  sleep 0.1
+done
 omarchy plugin enable "$id"
 # A running shell keeps its list of a plugin's files, and misses new ones.
 omarchy restart shell >/dev/null 2>&1 || true
